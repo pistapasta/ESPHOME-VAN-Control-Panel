@@ -1,0 +1,168 @@
+# =====================================================================
+# ESP32-LCD4 - Waveshare ESP32-S3-Touch-LCD-4 (V4.0), 480x480, ST7701S, GT911
+# V4: IO expander CH32V003 (0x24) al posto del TCA9554PWR delle V1-V3
+#
+# Prima di compilare:
+#  1) scarica materialdesignicons-webfont.ttf (repository Templarian/MaterialDesign-Webfont,
+#     cartella fonts) e mettilo in fonts/ accanto a questo file
+#  2) controlla nello scan I2C: CH32V003 = 0x24, GT911 = 0x5D/0x14
+#  3) i font Roboto vengono scaricati da Google Fonts al momento della compilazione
+#  4) serve una versione di ESPHome che include il componente waveshare_io_ch32v003
+#     (presente nella 2026.7.4; non serve piu' external_components)
+#
+# Pin V4 (schema V4.0 / BSP Waveshare):
+#   I2C: SDA GPIO15, SCL GPIO7 (GT911, expander, RTC) - il TP_INT NON e' piu' GPIO16
+#   Expander CH32V003: EXIO1=TP_RST, EXIO2=TP_INT, EXIO3=LCD_RST, EXIO4=SD_CS,
+#                      EXIO5=SYS_EN, EXIO6=buzzer, EXIO7=RTC_INT
+#   Backlight: uscita PWM dedicata dell'expander (invertita), non piu' solo BL_EN on/off
+#   GPIO43/44 = RS485 | GPIO0/GPIO6 = CAN RX/TX
+# =====================================================================
+#
+# MODULO HARDWARE: tutto cio' che dipende dalla scheda/display. Per usare un altro
+# display (es. 800x480) si sostituisce SOLO questo file (e, se serve, il blocco esp32:
+# di camper_main.yaml). Nessun altro modulo contiene pin o parametri del pannello.
+# =====================================================================
+
+esphome:
+  on_boot:
+    # Prima di display e touch (priorita' 750/600), dopo l'expander (850): spegne e riaccende
+    # SYS_EN (EXIO5) per togliere alimentazione al GT911. Un riavvio software dell'ESP32 non
+    # resetta il GT911, che puo' restare senza configurazione e non inviare piu' tocchi.
+    - priority: 790
+      then:
+        - lambda: |-
+            id(sys_en_out).turn_off();
+            delay(300);
+            id(sys_en_out).turn_on();
+            delay(150);
+            id(buzzer_out).turn_off();
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+# ---------------------------------------------------------------
+# I2C (V2/V3/V4: tutto sullo stesso bus GPIO15/GPIO7)
+# ---------------------------------------------------------------
+i2c:
+  - id: tp_i2c
+    setup_priority: 1000
+    sda: GPIO15
+    scl: GPIO7
+    scan: true
+    frequency: 400kHz
+
+# IO expander V4: microcontrollore CH32V003 Waveshare (8 GPIO + 1 PWM + 1 ADC).
+# Parte con tutte le linee in uscita ALTE: il buzzer (EXIO6) va tenuto spento a mano.
+waveshare_io_ch32v003:
+  - id: io_hub
+    i2c_id: tp_i2c
+    address: 0x24
+    setup_priority: 850
+
+# SPI: serve a mipi_rgb solo per l'init dell'ST7701
+spi:
+  - id: lcd_spi
+    mosi_pin: GPIO1
+    clk_pin: GPIO2
+
+display:
+  - platform: mipi_rgb
+    id: my_display
+    model: WAVESHARE-4-480x480
+    setup_priority: 750
+    update_interval: never
+    auto_clear_enabled: false
+    reset_pin:
+      waveshare_io_ch32v003: io_hub
+      number: 3            # LCD_RST = EXIO3 (V4)
+
+touchscreen:
+  - platform: gt911
+    id: my_touchscreen
+    setup_priority: 600
+    i2c_id: tp_i2c
+    display: my_display
+    update_interval: 20ms  # TP_INT e' sull'expander: il GT911 viene letto a polling
+    interrupt_pin:
+      waveshare_io_ch32v003: io_hub
+      number: 2            # TP_INT = EXIO2 (V4)
+    reset_pin:
+      waveshare_io_ch32v003: io_hub
+      number: 1            # TP_RST = EXIO1 (V4)
+
+# ---------------------------------------------------------------
+# Backlight e buzzer (V4)
+# Il backlight e' pilotato dal PWM dell'expander CH32V003, invertito (basso = acceso):
+# la luminosita' a step del 10% funziona davvero. gamma_correct 1.0 = duty lineare,
+# cosi' i primi step (10-30%) non risultano quasi spenti.
+# ---------------------------------------------------------------
+output:
+  - platform: waveshare_io_ch32v003
+    waveshare_io_ch32v003_id: io_hub
+    id: backlight_out
+    inverted: true
+    zero_means_zero: true
+    safe_pwm_levels:
+      min_value: 0
+      max_value: 247
+
+  # Buzzer (EXIO6): non serve. L'expander parte con le linee alte, quindi qui viene spento
+  # subito all'avvio (setup 800) e ribadito ogni 10 s dall'interval.
+  - platform: gpio
+    id: buzzer_out
+    pin:
+      waveshare_io_ch32v003: io_hub
+      number: 6            # buzzer = EXIO6 (V4)
+      mode:
+        output: true
+
+  # SYS_EN (EXIO5): alimentazione del GT911; usata solo in on_boot per il power-cycle del touch
+  - platform: gpio
+    id: sys_en_out
+    pin:
+      waveshare_io_ch32v003: io_hub
+      number: 5            # SYS_EN = EXIO5 (V4)
+      mode:
+        output: true
+
+light:
+  - platform: monochromatic
+    id: display_backlight
+    name: "Display backlight"
+    output: backlight_out
+    gamma_correct: 1.0
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
+
+canbus:
+  - platform: esp32_can
+    id: canbus_esp32_can_1
+    can_id: 876
+    rx_pin:
+      number: GPIO0
+      ignore_strapping_warning: true
+    tx_pin: GPIO6
+
+uart:
+  - id: rs485_1
+    baud_rate: 115200
+    rx_pin: 43
+    tx_pin: 44
+
+# Buzzer (EXIO6) tenuto spento ogni 10 s (l'expander parte con le linee alte)
+interval:
+  - interval: 10s
+    then:
+      - output.turn_off: buzzer_out
+
+# ---------------------------------------------------------------
+# LVGL: istanza unica. Qui solo il collegamento a display/touch e la rotazione;
+# font, stili, pagine e navbar sono dichiarati dagli altri moduli.
+# ---------------------------------------------------------------
+lvgl:
+  rotation: 180
+  displays:
+    - my_display
+  touchscreens:
+    - my_touchscreen

@@ -1,0 +1,109 @@
+# =====================================================================
+# CAMPER - ESPHome modulare (display Waveshare ESP32-S3-Touch-LCD-4 V4, 480x480)
+# File principale: identita' del dispositivo, rete, servizi generali, globali di
+# sistema e inclusione dei package. Tutto il resto vive nei moduli.
+# Versione ESPHome di riferimento: >= 2026.7.4 (componente waveshare_io_ch32v003);
+# validato con ESPHome 2026.12.0 (LVGL 9.6.0).
+# =====================================================================
+
+substitutions:
+  netname: "mc-camper"          # nome di rete (mDNS): http://${netname}.local
+  vevor_mac: "00:00:00:00:00:00"   # MAC dell'ESP32 Vevor (bt-vevor-ble)
+  renogy_mac: "5C:01:3B:BF:D7:08" #MAC dell'ESP32 Renogy (renogy-dcc-mppt-charger)
+  bms_mac: "30:76:F5:05:48:E4" #MAC dell'ESP32 BMS (jbd-bms-ble)
+  shelly1_host: 192.168.8.103 #IP del primo shelly-plus-uni (sostituibile con indirizzo IP)
+  shelly2_host: 192.168.8.103 #IP del secondo shelly-plus-uni (sostituibile con indirizzo IP)
+
+  # --- Layout della navigazione (vedi interface/navbar.yaml) ---------------
+  # nav_layout: "auto" = scelto dalla risoluzione reale del display
+  #             "square" = forza navbar in basso (display ~1:1)
+  #             "wide"   = forza navbar divisa a sinistra/destra (display panoramico)
+  nav_layout: "auto"
+  nav_wide_ratio: "1.5"   # larghezza/altezza oltre la quale "auto" sceglie "wide"
+  ui_content_w: "480"     # larghezza della grafica originale delle pagine (invariata)
+
+esphome:
+  name: ${netname}
+  friendly_name: ESP32-LCD4-V4
+  comment: Display Waveshare ESP32-S3 LCD Touch 4 V4
+  project:
+    version: "2026-12-12_vevor"
+    name: pistapasta.ESP-display-camper
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  cpu_frequency: 240MHZ
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG   # USB-C nativa; GPIO43/44 sono RS485
+
+preferences:
+  flash_write_interval: 1min
+
+debug:
+api:
+  encryption:
+    key: !secret pistapasta_encryption_key
+  reboot_timeout: 0s     # display standalone: niente riavvio ogni 15 min se non c'e' Home Assistant
+
+ota:
+  - platform: esphome
+    encryption:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: MCCamper-LCD
+    password: !secret ota_password
+
+captive_portal:
+
+# ---------------------------------------------------------------
+# Globali di sistema (impostazioni display e screensaver)
+# ---------------------------------------------------------------
+globals:
+  - id: g_lum              # luminosità in step del 10% (10-100)
+    type: int
+    restore_value: yes
+    initial_value: '70'
+  - id: g_timeout_idx      # 0=15s 1=30s 2=60s 3=90s 4=120s
+    type: int
+    restore_value: yes
+    initial_value: '1'
+  - id: g_auto_off
+    type: bool
+    restore_value: yes
+    initial_value: 'true'
+  # Screensaver a display spento (backlight off): true = copertura a schermo intero attiva
+  - id: g_saver_on
+    type: bool
+    initial_value: 'false'
+  - id: g_saver_step
+    type: int
+    initial_value: '0'
+
+# ---------------------------------------------------------------
+# Moduli
+# ---------------------------------------------------------------
+packages:
+  hardware: !include hardware.yaml
+  fonts: !include interface/fonts.yaml
+  styles: !include interface/styles.yaml
+  communication: !include devices/communication.yaml
+  home: !include interface/home.yaml
+  solar: !include devices/solar.yaml
+  shunt: !include devices/Shunt.yaml
+  temperature: !include devices/temperature.yaml
+  battery: !include devices/battery.yaml
+  truma: !include devices/truma.yaml
+  lighting: !include devices/lighting.yaml
+  vevor: !include devices/vevor.yaml
+  # navbar PRIMA di settings: nel top_layer l'overlay dello screensaver (settings) deve stare sopra la navbar
+  navbar: !include interface/navbar.yaml
+  settings: !include interface/settings.yaml
+  webserver: !include interface/webserver.yaml
