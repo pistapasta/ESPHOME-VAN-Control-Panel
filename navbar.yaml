@@ -1,0 +1,264 @@
+# =====================================================================
+# NAVBAR CONDIVISA (una sola definizione, una sola logica di navigazione)
+#
+# - I 6 pulsanti vivono nel top_layer di LVGL, in due contenitori trasparenti e non
+#   cliccabili: nav_grp_sx (Home, Batteria, Truma) e nav_grp_dx (Relè, Webasto, Parametri).
+#   Gli id pagina e le azioni (lvgl.page.show) sono quelli originali.
+# - Le pagine NON contengono piu' una propria copia della navbar.
+# - Al boot lo script nav_applica_layout legge la risoluzione reale del display:
+#     * QUADRATO (rapporto L/A <= nav_wide_ratio): contenitori alle coordinate originali
+#       (barra in basso, y=410) -> la grafica e la navbar sono identiche a prima;
+#     * PANORAMICO (rapporto > nav_wide_ratio): sx a sinistra, dx a destra, colonne larghe
+#       (W - ui_content_w)/2; ad ogni pagina viene dato pad_left/pad_right = larghezza colonna,
+#       cosi' l'area contenuto resta di ui_content_w px e TUTTE le coordinate originali
+#       restano valide (nessuna grafica viene ridimensionata o spostata internamente).
+# - Forzatura manuale: substitution nav_layout = "square" | "wide" (default "auto").
+# - La pagina attiva e' evidenziata da on_load di ogni pagina (script nav_evidenzia).
+#   La sottopagina Stato BMS evidenzia "Batteria", come nell'originale.
+# =====================================================================
+
+lvgl:
+  top_layer:
+    widgets:
+      - obj:
+          id: nav_grp_sx
+          x: 0
+          y: 410
+          width: 240
+          height: 70
+          bg_opa: TRANSP
+          border_width: 0
+          radius: 0
+          pad_all: 0
+          shadow_width: 0
+          scrollable: false
+          clickable: false
+          widgets:
+            - button:
+                id: nav_btn_home
+                x: 16
+                y: 0
+                width: 68
+                height: 60
+                styles: stile_nav
+                on_click:
+                  - lvgl.page.show: pagina_home
+                widgets:
+                  - label:
+                      id: nav_ic_home
+                      align: CENTER
+                      text: "\U000F02DC"
+                      text_font: mdi_nav
+                      text_color: 0x9AA4B2
+            - button:
+                id: nav_btn_bms
+                x: 92
+                y: 0
+                width: 68
+                height: 60
+                styles: stile_nav
+                on_click:
+                  - lvgl.page.show: pagina_bms
+                widgets:
+                  - label:
+                      id: nav_ic_bms
+                      align: CENTER
+                      text: "\U000F010C"
+                      text_font: mdi_nav
+                      text_color: 0x9AA4B2
+            - button:
+                id: nav_btn_truma
+                x: 168
+                y: 0
+                width: 68
+                height: 60
+                styles: stile_nav
+                on_click:
+                  - lvgl.page.show: pagina_truma
+                widgets:
+                  - label:
+                      id: nav_ic_truma
+                      align: CENTER
+                      text: "\U000F1A71"
+                      text_font: mdi_nav
+                      text_color: 0x9AA4B2
+      - obj:
+          id: nav_grp_dx
+          x: 240
+          y: 410
+          width: 240
+          height: 70
+          bg_opa: TRANSP
+          border_width: 0
+          radius: 0
+          pad_all: 0
+          shadow_width: 0
+          scrollable: false
+          clickable: false
+          widgets:
+            - button:
+                id: nav_btn_rele
+                x: 4
+                y: 0
+                width: 68
+                height: 60
+                styles: stile_nav
+                on_click:
+                  - lvgl.page.show: pagina_rele
+                widgets:
+                  - label:
+                      id: nav_ic_rele
+                      align: CENTER
+                      text: "\U000F0E9F"
+                      text_font: mdi_nav
+                      text_color: 0x9AA4B2
+            - button:
+                id: nav_btn_webasto
+                x: 80
+                y: 0
+                width: 68
+                height: 60
+                styles: stile_nav
+                on_click:
+                  - lvgl.page.show: pagina_webasto
+                widgets:
+                  - label:
+                      id: nav_ic_webasto
+                      align: CENTER
+                      text: "\U000F0D43"
+                      text_font: mdi_nav
+                      text_color: 0x9AA4B2
+            - button:
+                id: nav_btn_parametri
+                x: 156
+                y: 0
+                width: 68
+                height: 60
+                styles: stile_nav
+                on_click:
+                  - lvgl.page.show: pagina_parametri
+                widgets:
+                  - label:
+                      id: nav_ic_parametri
+                      align: CENTER
+                      text: "\U000F0493"
+                      text_font: mdi_nav
+                      text_color: 0x9AA4B2
+  pages:
+    - id: !extend pagina_home
+      on_load:
+        - script.execute:
+            id: nav_evidenzia
+            idx: 0
+    - id: !extend pagina_bms
+      on_load:
+        - script.execute:
+            id: nav_evidenzia
+            idx: 1
+    - id: !extend pagina_bms_stato
+      on_load:
+        - script.execute:
+            id: nav_evidenzia
+            idx: 1
+    - id: !extend pagina_truma
+      on_load:
+        - script.execute:
+            id: nav_evidenzia
+            idx: 2
+    - id: !extend pagina_rele
+      on_load:
+        - script.execute:
+            id: nav_evidenzia
+            idx: 3
+    - id: !extend pagina_webasto
+      on_load:
+        - script.execute:
+            id: nav_evidenzia
+            idx: 4
+    - id: !extend pagina_parametri
+      on_load:
+        - script.execute:
+            id: nav_evidenzia
+            idx: 5
+
+esphome:
+  on_boot:
+    - priority: -100
+      then:
+        - script.execute: nav_applica_layout
+        - script.execute:
+            id: nav_evidenzia
+            idx: 0
+
+script:
+  # Evidenzia il pulsante della pagina corrente (bordo azzurro 2 px + icona chiara)
+  - id: nav_evidenzia
+    mode: restart
+    parameters:
+      idx: int
+    then:
+      - lambda: |-
+          lv_obj_t *btn[6] = {id(nav_btn_home), id(nav_btn_bms), id(nav_btn_truma), id(nav_btn_rele), id(nav_btn_webasto), id(nav_btn_parametri)};
+          lv_obj_t *ic[6] = {id(nav_ic_home), id(nav_ic_bms), id(nav_ic_truma), id(nav_ic_rele), id(nav_ic_webasto), id(nav_ic_parametri)};
+          for (int i = 0; i < 6; i++) {
+            bool a = (i == idx);
+            lv_obj_set_style_border_color(btn[i], lv_color_hex(a ? 0x60A5FA : 0x2A313C), 0);
+            lv_obj_set_style_border_width(btn[i], a ? 2 : 1, 0);
+            lv_obj_set_style_text_color(ic[i], lv_color_hex(a ? 0xE6E9EE : 0x9AA4B2), 0);
+          }
+
+  # Sceglie il layout dalla risoluzione reale e posiziona contenitori, pulsanti e pagine
+  - id: nav_applica_layout
+    then:
+      - lambda: |-
+          const int W = id(my_display).get_width();
+          const int H = id(my_display).get_height();
+          const int UI_W = ${ui_content_w};
+          const char *forzato = "${nav_layout}";
+          bool wide;
+          if (strcmp(forzato, "wide") == 0) wide = true;
+          else if (strcmp(forzato, "square") == 0) wide = false;
+          else wide = ((float) W / (float) H) > ${nav_wide_ratio};
+
+          lv_obj_t *grp[2] = {id(nav_grp_sx), id(nav_grp_dx)};
+          lv_obj_t *btn[2][3] = {
+            {id(nav_btn_home), id(nav_btn_bms), id(nav_btn_truma)},
+            {id(nav_btn_rele), id(nav_btn_webasto), id(nav_btn_parametri)}
+          };
+          lv_obj_t *pg[7] = {id(pagina_home)->obj, id(pagina_bms)->obj, id(pagina_bms_stato)->obj, id(pagina_truma)->obj,
+                              id(pagina_rele)->obj, id(pagina_webasto)->obj, id(pagina_parametri)->obj};
+
+          if (wide) {
+            const int col = (W - UI_W) / 2;              // larghezza di ciascuna colonna
+            const int bw = col - 24;                       // pulsante: 12 px di margine per lato
+            const int gap = 20, top = 16;
+            const int bh = (H - 2 * top - 2 * gap) / 3;
+            for (int g = 0; g < 2; g++) {
+              lv_obj_set_pos(grp[g], g == 0 ? 0 : W - col, 0);
+              lv_obj_set_size(grp[g], col, H);
+              for (int k = 0; k < 3; k++) {
+                lv_obj_set_pos(btn[g][k], 12, top + k * (bh + gap));
+                lv_obj_set_size(btn[g][k], bw, bh);
+              }
+            }
+            for (int i = 0; i < 7; i++) {
+              lv_obj_set_style_pad_left(pg[i], col, 0);
+              lv_obj_set_style_pad_right(pg[i], col, 0);
+            }
+          } else {
+            // quadrato: coordinate e dimensioni originali (barra in basso, y = 410)
+            static const int xs[2][3] = {{16, 92, 168}, {4, 80, 156}};
+            for (int g = 0; g < 2; g++) {
+              lv_obj_set_pos(grp[g], g * 240, 410);
+              lv_obj_set_size(grp[g], 240, 70);
+              for (int k = 0; k < 3; k++) {
+                lv_obj_set_pos(btn[g][k], xs[g][k], 0);
+                lv_obj_set_size(btn[g][k], 68, 60);
+              }
+            }
+            for (int i = 0; i < 7; i++) {
+              lv_obj_set_style_pad_left(pg[i], 0, 0);
+              lv_obj_set_style_pad_right(pg[i], 0, 0);
+            }
+          }
+          ESP_LOGI("navbar", "display %dx%d -> layout %s", W, H, wide ? "panoramico" : "quadrato");

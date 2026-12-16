@@ -1,0 +1,106 @@
+# Font: Roboto + icone Material Design Icons (file fonts/materialdesignicons-webfont.ttf)
+# ---------------------------------------------------------------
+# Font: Roboto (con lettere accentate) + icone Material Design Icons
+# Se "glyphsets" non è riconosciuto dalla tua versione di ESPHome, sostituiscilo con
+# una stringa "glyphs" contenente i caratteri usati (compresi àèéìòù ° ·).
+# ---------------------------------------------------------------
+font:
+  - file: "gfonts://Roboto"
+    id: roboto_16
+    size: 16
+    bpp: 4
+    ignore_missing_glyphs: true
+    glyphsets:
+      - GF_Latin_Core
+  - file: "gfonts://Roboto"
+    id: roboto_20
+    size: 20
+    bpp: 4
+    ignore_missing_glyphs: true
+    glyphsets:
+      - GF_Latin_Core
+  - file: "gfonts://Roboto"
+    id: roboto_36
+    size: 36
+    bpp: 4
+    ignore_missing_glyphs: true
+    glyphsets:
+      - GF_Latin_Core
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_48
+    size: 48
+    bpp: 4
+    glyphs:
+      - "\U000F01FA"   # mdi-engine
+      - "\U000F1A73"   # mdi-solar-power-variant
+      - "\U000F0241"   # mdi-flash
+      - "\U000F050F"   # mdi-thermometer
+      - "\U000F0210"   # mdi-fan
+  # Icone della barra di navigazione (pulsanti alti 60 px)
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_nav
+    size: 40
+    bpp: 4
+    glyphs:
+      - "\U000F02DC"   # mdi-home
+      - "\U000F010C"   # mdi-car-battery
+      - "\U000F1A71"   # mdi-snowflake-thermometer
+      - "\U000F0E9F"   # mdi-electric-switch
+      - "\U000F0D43"   # mdi-air-filter
+      - "\U000F0493"   # mdi-cog
+      # pagina Vevor
+      - "\U000F0238"   # mdi-fire
+      - "\U000F0210"   # mdi-fan
+      - "\U000F02F5"   # mdi-image-filter-hdr (montagna, modo altitudine)
+      - "\U000F04E1"   # mdi-swap-horizontal
+      - "\U000F0E05"   # mdi-thermometer-plus
+      - "\U000F0E04"   # mdi-thermometer-minus
+      - "\U000F146F"   # mdi-fan-plus
+      - "\U000F1470"   # mdi-fan-minus
+      # sottopagina stato BMS
+      - "\U000F05D1"   # mdi-scale-balance (bilanciamento)
+      - "\U000F0438"   # mdi-radiator (riscaldamento)
+      - "\U000F1270"   # mdi-inbox-arrow-down-outline (charging)
+      - "\U000F1271"   # mdi-inbox-arrow-up-outline (discharging)
+      - "\U000F0151"   # mdi-clock-end (remaining charging time)
+      - "\U000F0155"   # mdi-clock-start (remaining discharging time)
+      - "\U000F110C"   # mdi-restart-alert (clear alarm)
+  # Icone della pagina relè (pulsanti grandi)
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_64
+    size: 64
+    bpp: 4
+    glyphs:
+      - "\U000F06E9"   # mdi-lightbulb-on-outline
+      - "\U000F1107"   # mdi-power-socket-de
+      - "\U000F078F"   # mdi-alarm-light
+      - "\U000F04CD"   # mdi-stairs
+      - "\U000F0E4F"   # mdi-lightbulb-off (dinette spenta)
+      - "\U000F12BA"   # mdi-string-lights (segnapasso acceso)
+      - "\U000F12BB"   # mdi-string-lights-off
+      - "\U000F0914"   # mdi-track-light (esterna accesa)
+      - "\U000F1B01"   # mdi-track-light-off
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_24
+    size: 24
+    bpp: 4
+    glyphs:
+      - "\U000F0F55"   # mdi-home-thermometer-outline (room)
+      - "\U000F0438"   # mdi-radiator (shell)
+      - "\U000F010C"   # mdi-car-battery
+      - "\U000F00AF"   # mdi-bluetooth
+      - "\U000F00B2"   # mdi-bluetooth-off
+      - "\U000F0E9F"   # mdi-electric-switch (ingresso non attivo)
+      - "\U000F10D9"   # mdi-electric-switch-closed (ingresso attivo)
+      - "\U000F09C0"   # mdi-arrow-left-bold-outline
+      - "\U000F09C2"   # mdi-arrow-right-bold-outline
+  # Temperatura richiesta (pagina Vevor): solo le cifre servono
+  - file: "gfonts://Roboto"
+    id: roboto_80
+    size: 80
+    bpp: 4
+    ignore_missing_glyphs: true
+    glyphs: "0123456789-.°C "
+
+lvgl:
+  default_font: roboto_16

@@ -1,0 +1,10 @@
+web_server:
+  version: 3
+  # Webapp camper: camper-webapp.js e' incorporato nel firmware e servito su /0.js.
+  # js_url vuoto = niente interfaccia standard di ESPHome (per ripristinarla togli le due righe js_*).
+  js_url: ""
+  js_include: camper-webapp.js
+  auth:
+    type: digest
+    password: !secret web_password
+    username: admin

@@ -1,0 +1,32 @@
+# Stili LVGL condivisi (card, righe, pulsanti di navigazione)
+lvgl:
+  style_definitions:
+    - id: stile_card
+      bg_color: 0x1A1F27
+      border_color: 0x2A313C
+      border_width: 1
+      radius: 14
+      pad_all: 14
+      shadow_width: 0
+    - id: stile_riga
+      bg_color: 0x1A1F27
+      border_color: 0x2A313C
+      border_width: 1
+      radius: 12
+      pad_all: 10
+      text_color: 0xE6E9EE
+      shadow_width: 0
+    - id: stile_nav
+      bg_color: 0x1A1F27
+      border_color: 0x2A313C
+      border_width: 1
+      radius: 12
+      pad_all: 0
+      shadow_width: 0
+    - id: stile_nav_attivo
+      bg_color: 0x1A1F27
+      border_color: 0x60A5FA
+      border_width: 2
+      radius: 12
+      pad_all: 0
+      shadow_width: 0
