@@ -1260,35 +1260,37 @@ lvgl:
             text: "Stato BMS"
             text_font: roboto_20
             text_color: 0xE6E9EE
-        - obj:
+        - button:
             x: 16
             y: 56
             width: 218
             height: 84
-            styles: stile_card
-            pad_all: 8
-            scrollable: false
+            styles: stile_nav
+            on_click:
+              - espnow.send:
+                  address: "${bms_mac}"
+                  data: [50, 2]
             widgets:
               - label:
                   id: bs_ic_bal
                   align: LEFT_MID
-                  x: 0
+                  x: 10
                   text: "\U000F05D1"
                   text_font: mdi_nav
                   text_color: 0x6B7482
               - label:
                   align: TOP_LEFT
-                  x: 48
-                  y: 0
-                  width: 154
+                  x: 58
+                  y: 6
+                  width: 152
                   text: "Bilanciamento"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
               - label:
                   id: bs_val_bal
                   align: BOTTOM_LEFT
-                  x: 48
-                  y: 0
+                  x: 58
+                  y: -6
                   text: "--"
                   text_font: roboto_20
                   text_color: 0x9AA4B2
