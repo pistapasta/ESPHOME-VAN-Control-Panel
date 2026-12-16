@@ -1,0 +1,98 @@
+# Shunt INA226 (consumi camper, dati via ESP-NOW): sensori, decodifica e card Home "Consumi".
+sensor:
+  - platform: template
+    name: Shunt_Volt
+    id: rx_ina_bus_voltage
+    device_class: voltage
+    unit_of_measurement: "V"
+    accuracy_decimals: 2
+  - platform: template
+    name: Shunt_Amps
+    id: rx_ina_current
+    device_class: current
+    unit_of_measurement: "A"
+    accuracy_decimals: 2
+  - platform: template
+    name: Shunt_Power
+    id: rx_ina_power
+    device_class: power
+    unit_of_measurement: "W"
+    accuracy_decimals: 1
+  - platform: template
+    name: Shunt_Difference
+    id: rx_ina_shunt_voltage
+    unit_of_measurement: "mV"
+    accuracy_decimals: 2
+
+script:
+  # Decodifica pacchetti INA226 (float ID 21-24)
+  - id: rx_shunt
+    mode: queued
+    max_runs: 40
+    parameters:
+      payload: std::vector<uint8_t>
+    then:
+      - lambda: |-
+          const uint8_t *data = payload.data();
+          size_t size = payload.size();
+          uint8_t sid = data[0];
+          if (size != 5) return;  // float = 1 + 4 byte
+          float v;
+          memcpy(&v, data + 1, 4);
+
+          switch (sid) {
+            case 21: id(rx_ina_bus_voltage).publish_state(v); break;
+            case 22: id(rx_ina_current).publish_state(v); break;
+            case 23: id(rx_ina_power).publish_state(v); break;
+            case 24: id(rx_ina_shunt_voltage).publish_state(v); break;
+            default: break;
+          }
+
+lvgl:
+  pages:
+    - id: !extend pagina_home
+      widgets:
+        - obj:
+            x: 16
+            y: 236
+            width: 218
+            height: 168
+            styles: stile_card
+            scrollable: false
+            widgets:
+                - label:
+                    align: TOP_LEFT
+                    text: "Consumi"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+                - label:
+                    align: TOP_RIGHT
+                    text: "\U000F0241"
+                    text_font: mdi_48
+                    text_color: 0xFB923C
+                - label:
+                    id: lbl_ina_val
+                    align: LEFT_MID
+                    text: "-- W"
+                    text_font: roboto_36
+                    text_color: 0xFB923C
+                - label:
+                    id: lbl_ina_sub
+                    align: BOTTOM_LEFT
+                    text: "-- V / -- A"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+
+interval:
+  - interval: 10s
+    then:
+      - lvgl.label.update:
+          id: lbl_ina_val
+          text:
+            format: "%.0f W"
+            args: ['id(rx_ina_power).state']
+      - lvgl.label.update:
+          id: lbl_ina_sub
+          text:
+            format: "%.1f V / %.2f A"
+            args: ['id(rx_ina_bus_voltage).state', 'id(rx_ina_current).state']

@@ -1,0 +1,85 @@
+# Sensore DHT22 (temperatura/umidita' interna, dati via ESP-NOW): sensori, decodifica e card Home "Interno".
+sensor:
+  - platform: template
+    name: DHT_Humidity
+    id: rx_dht_humidity
+    icon: "mdi:water-percent"
+    unit_of_measurement: "%"
+    accuracy_decimals: 1
+  - platform: template
+    name: DHT_Temperature
+    id: rx_dht_temperature
+    icon: "mdi:temperature-celsius"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+
+script:
+  # Decodifica pacchetti DHT22 (float ID 19-20)
+  - id: rx_temperature
+    mode: queued
+    max_runs: 40
+    parameters:
+      payload: std::vector<uint8_t>
+    then:
+      - lambda: |-
+          const uint8_t *data = payload.data();
+          size_t size = payload.size();
+          uint8_t sid = data[0];
+          if (size != 5) return;  // float = 1 + 4 byte
+          float v;
+          memcpy(&v, data + 1, 4);
+
+          switch (sid) {
+            case 19: id(rx_dht_humidity).publish_state(v); break;
+            case 20: id(rx_dht_temperature).publish_state(v); break;
+            default: break;
+          }
+
+lvgl:
+  pages:
+    - id: !extend pagina_home
+      widgets:
+        - obj:
+            x: 246
+            y: 236
+            width: 218
+            height: 168
+            styles: stile_card
+            scrollable: false
+            widgets:
+                - label:
+                    align: TOP_LEFT
+                    text: "Interno"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+                - label:
+                    align: TOP_RIGHT
+                    text: "\U000F050F"
+                    text_font: mdi_48
+                    text_color: 0x60A5FA
+                - label:
+                    id: lbl_temp_val
+                    align: LEFT_MID
+                    text: "-- °C"
+                    text_font: roboto_36
+                    text_color: 0x60A5FA
+                - label:
+                    id: lbl_temp_sub
+                    align: BOTTOM_LEFT
+                    text: "Umidità -- %"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+
+interval:
+  - interval: 10s
+    then:
+      - lvgl.label.update:
+          id: lbl_temp_val
+          text:
+            format: "%.1f °C"
+            args: ['id(rx_dht_temperature).state']
+      - lvgl.label.update:
+          id: lbl_temp_sub
+          text:
+            format: "Umidità %.0f %%"
+            args: ['id(rx_dht_humidity).state']

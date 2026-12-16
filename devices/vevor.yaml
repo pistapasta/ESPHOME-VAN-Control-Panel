@@ -1,0 +1,697 @@
+# Riscaldatore Vevor (BLE gestito da un altro ESP32; dati/comandi via ESP-NOW).
+# Modulo aggiunto perche' il progetto originale contiene gia' la pagina "webasto":
+# globali, sensori, comandi, decodifica, aggiornamento pagina e pagina LVGL.
+globals:
+  # Vevor via ESP-NOW (pacchetto ID 60): millis() dell'ultimo pacchetto e ultimi valori
+  - id: vv_last_ms
+    type: uint32_t
+    initial_value: '0'
+  - id: vv_flags            # bit0 BLE, bit1 automatico, bit2 Fan, bit3 Altitudine
+    type: uint8_t
+    initial_value: '0'
+  - id: vv_power            # 0 OFF, 1 ON, 2 raffreddamento
+    type: uint8_t
+    initial_value: '0'
+  - id: vv_state            # 0..5 Ready..Shut down
+    type: uint8_t
+    initial_value: '255'
+  - id: vv_goal             # temperatura obiettivo (auto) o livello 1-6 (manuale), 255 = n.d.
+    type: uint8_t
+    initial_value: '255'
+
+sensor:
+  - platform: template
+    name: Vevor_Room_Temp
+    id: vv_room
+    device_class: temperature
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+  - platform: template
+    name: Vevor_Shell_Temp
+    id: vv_shell
+    device_class: temperature
+    unit_of_measurement: "°C"
+    accuracy_decimals: 0
+  - platform: template
+    name: Vevor_Goal
+    id: vv_goal_sens
+    accuracy_decimals: 0
+  - platform: template
+    name: Vevor_Voltage
+    id: vv_volt
+    device_class: voltage
+    unit_of_measurement: "V"
+    accuracy_decimals: 1
+  - platform: template
+    name: Vevor_Power
+    id: vv_power_sens
+    accuracy_decimals: 0
+  - platform: template
+    name: Vevor_State
+    id: vv_state_sens
+    accuracy_decimals: 0
+
+binary_sensor:
+  - platform: template
+    name: Vevor_Heating
+    id: vv_heating
+  - platform: template
+    name: Vevor_Auto_Mode
+    id: vv_auto
+  - platform: template
+    name: Vevor_BLE_Online
+    id: vv_ble
+    device_class: connectivity
+  - platform: template
+    name: Vevor_Fan_Switch
+    id: vv_fan_sw
+  - platform: template
+    name: Vevor_Altitude
+    id: vv_alt
+  - platform: template
+    name: Vevor_Link
+    id: vv_link
+    device_class: connectivity
+
+button:
+  # Comandi Vevor per la webapp (stessi codici dei pulsanti della pagina webasto)
+  - platform: template
+    name: Vevor_Heat
+    on_press:
+      - espnow.send:
+          address: "${vevor_mac}"
+          data: [70, 1]
+  - platform: template
+    name: Vevor_Fan_Sw
+    on_press:
+      - espnow.send:
+          address: "${vevor_mac}"
+          data: [70, 2]
+  - platform: template
+    name: Vevor_Altitude_Sw
+    on_press:
+      - espnow.send:
+          address: "${vevor_mac}"
+          data: [70, 3]
+  - platform: template
+    name: Vevor_Mode
+    on_press:
+      - espnow.send:
+          address: "${vevor_mac}"
+          data: [70, 4]
+  - platform: template
+    name: Vevor_Temp_Up
+    on_press:
+      - espnow.send:
+          address: "${vevor_mac}"
+          data: [70, 5]
+  - platform: template
+    name: Vevor_Temp_Down
+    on_press:
+      - espnow.send:
+          address: "${vevor_mac}"
+          data: [70, 6]
+  - platform: template
+    name: Vevor_Fan_Up
+    on_press:
+      - espnow.send:
+          address: "${vevor_mac}"
+          data: [70, 7]
+  - platform: template
+    name: Vevor_Fan_Down
+    on_press:
+      - espnow.send:
+          address: "${vevor_mac}"
+          data: [70, 8]
+
+script:
+  # Pagina Vevor: ridisegna chip di stato, numeri e pulsanti dall'ultimo pacchetto ESP-NOW.
+  # Eseguito a ogni pacchetto e ogni 3 s (per accorgersi che il Vevor non risponde piu').
+  - id: vv_aggiorna
+    mode: restart
+    then:
+      - lambda: |-
+          static lv_obj_t *chip[6] = {id(vv_chip_0), id(vv_chip_1), id(vv_chip_2), id(vv_chip_3), id(vv_chip_4), id(vv_chip_5)};
+          static lv_obj_t *chip_l[6] = {id(vv_chip_l0), id(vv_chip_l1), id(vv_chip_l2), id(vv_chip_l3), id(vv_chip_l4), id(vv_chip_l5)};
+          static const uint32_t chip_col[6] = {0x60A5FA, 0xFBBF24, 0xFBBF24, 0xFB923C, 0xF87171, 0x60A5FA};
+
+          bool online = id(vv_last_ms) != 0 && (millis() - id(vv_last_ms)) < 15000;
+          id(vv_link).publish_state(online);
+          bool ble = online && (id(vv_flags) & 0x01);
+          bool automode = (id(vv_flags) & 0x02) != 0;
+          bool fan_on = online && (id(vv_flags) & 0x04);
+          bool alt_on = online && (id(vv_flags) & 0x08);
+          uint8_t pw = id(vv_power);
+          bool power_on = ble && pw == 1;
+          bool cooling = ble && pw >= 2;
+          int goal = id(vv_goal);
+
+          // Stato testuale: acceso = stato del riscaldatore; spento = Ready; raffreddamento = Shut down
+          int active = -1;
+          if (ble) active = (pw == 1) ? (id(vv_state) < 6 ? (int) id(vv_state) : -1) : (pw == 0 ? 0 : 5);
+          for (int i = 0; i < 6; i++) {
+            bool a = (i == active);
+            lv_obj_set_style_border_color(chip[i], lv_color_hex(a ? chip_col[i] : 0x2A313C), 0);
+            lv_obj_set_style_border_width(chip[i], a ? 2 : 1, 0);
+            lv_obj_set_style_bg_color(chip[i], lv_color_hex(a ? 0x242B36 : 0x1A1F27), 0);
+            lv_obj_set_style_text_color(chip_l[i], lv_color_hex(a ? 0xE6E9EE : 0x6B7482), 0);
+          }
+
+          // Riga di stato
+          char sub[64];
+          uint32_t subcol = 0x9AA4B2;
+          if (!online) {
+            snprintf(sub, sizeof(sub), "Vevor non raggiungibile (ESP-NOW)");
+            subcol = 0xF87171;
+          } else if (!ble) {
+            snprintf(sub, sizeof(sub), "BLE non connesso al riscaldatore");
+            subcol = 0xFBBF24;
+          } else {
+            snprintf(sub, sizeof(sub), "%s · %s", pw == 0 ? "Spento" : (pw == 1 ? "Acceso" : "Raffreddamento"),
+                     automode ? "Automatico" : "Manuale");
+          }
+          lv_label_set_text(id(lbl_vv_sub), sub);
+          lv_obj_set_style_text_color(id(lbl_vv_sub), lv_color_hex(subcol), 0);
+
+          // Temperatura richiesta in grande (in manuale il "goal" del Vevor e' il livello 1-6)
+          if (!ble || goal == 255) lv_label_set_text(id(lbl_vv_goal), "--");
+          else if (automode) lv_label_set_text_fmt(id(lbl_vv_goal), "%d°C", goal);
+          else lv_label_set_text_fmt(id(lbl_vv_goal), "%d", goal);
+          lv_label_set_text(id(lbl_vv_cap), automode ? "Temperatura richiesta" : "Livello manuale (1-6)");
+          lv_obj_set_style_text_color(id(lbl_vv_goal), lv_color_hex(power_on ? 0xFB923C : 0xE6E9EE), 0);
+
+          // Temperature rilevate e tensione
+          float room = id(vv_room).state;
+          float shell = id(vv_shell).state;
+          float volt = id(vv_volt).state;
+          if (!ble || isnan(room)) lv_label_set_text(id(lbl_vv_room), "--");
+          else lv_label_set_text_fmt(id(lbl_vv_room), "%.1f°C", room);
+          if (!ble || isnan(shell)) lv_label_set_text(id(lbl_vv_shell), "--");
+          else lv_label_set_text_fmt(id(lbl_vv_shell), "%.0f°C", shell);
+          if (!ble || isnan(volt)) lv_label_set_text(id(lbl_vv_volt), "-- V");
+          else lv_label_set_text_fmt(id(lbl_vv_volt), "%.1f V", volt);
+
+          // Velocita' ventola: nota solo in manuale (in automatico decide il riscaldatore)
+          if (ble && !automode && goal != 255) lv_label_set_text_fmt(id(lbl_vv_fan), "%d", goal);
+          else lv_label_set_text(id(lbl_vv_fan), ble ? "auto" : "--");
+          lv_obj_set_style_text_color(id(vv_ic_fanbig), lv_color_hex(power_on ? 0x4ADE80 : 0x6B7482), 0);
+
+          lv_label_set_text(id(vv_ic_ble), ble ? "\U000F00AF" : "\U000F00B2");
+          lv_obj_set_style_text_color(id(vv_ic_ble), lv_color_hex(ble ? 0x60A5FA : 0xF87171), 0);
+
+          // Switch: bordo e icona colorati quando attivi
+          auto sw = [](lv_obj_t *btn, lv_obj_t *ic, bool on, uint32_t col) {
+            lv_obj_set_style_border_color(btn, lv_color_hex(on ? col : 0x2A313C), 0);
+            lv_obj_set_style_border_width(btn, on ? 2 : 1, 0);
+            lv_obj_set_style_text_color(ic, lv_color_hex(on ? col : 0xE6E9EE), 0);
+          };
+          sw(id(vv_btn_fire), id(vv_ic_fire), power_on || cooling, cooling ? 0xFBBF24 : 0xFB923C);
+          sw(id(vv_btn_fan), id(vv_ic_fan), fan_on, 0x60A5FA);
+          sw(id(vv_btn_alt), id(vv_ic_alt), alt_on, 0x60A5FA);
+
+          // +/- attenuati quando non hanno effetto: Temp solo in automatico, Vent. solo in manuale
+          uint32_t ct = (ble && automode) ? 0xE6E9EE : 0x4B5563;
+          uint32_t cf = (ble && !automode) ? 0xE6E9EE : 0x4B5563;
+          lv_obj_set_style_text_color(id(vv_ic_tp), lv_color_hex(ct), 0);
+          lv_obj_set_style_text_color(id(vv_ic_tm), lv_color_hex(ct), 0);
+          lv_obj_set_style_text_color(id(vv_ic_fp), lv_color_hex(cf), 0);
+          lv_obj_set_style_text_color(id(vv_ic_fm), lv_color_hex(cf), 0);
+          lv_label_set_text(id(lbl_vv_mode_txt), automode ? "Modo: Auto" : "Modo: Man.");
+
+  # Decodifica pacchetto Vevor (ID 60)
+  - id: rx_vevor
+    mode: queued
+    max_runs: 40
+    parameters:
+      payload: std::vector<uint8_t>
+    then:
+      - lambda: |-
+          const uint8_t *data = payload.data();
+          size_t size = payload.size();
+          uint8_t sid = data[0];
+          if (sid == 60) {   // Vevor riscaldatore
+            if (size != 10) return;
+            uint8_t fl = data[1];
+            int16_t room = (int16_t)(data[5] | (data[6] << 8));
+            int16_t volt = (int16_t)(data[8] | (data[9] << 8));
+            id(vv_flags) = fl;
+            id(vv_power) = data[2];
+            id(vv_state) = data[3];
+            id(vv_goal) = data[4];
+            id(vv_room).publish_state(room == 0x7FFF ? NAN : room / 10.0f);
+            id(vv_shell).publish_state(data[7] == 255 ? NAN : (float) data[7]);
+            id(vv_goal_sens).publish_state(data[4] == 255 ? NAN : (float) data[4]);
+            id(vv_volt).publish_state(volt == 0x7FFF ? NAN : volt / 10.0f);
+            id(vv_heating).publish_state(data[2] == 1);
+            id(vv_auto).publish_state((fl & 0x02) != 0);
+            id(vv_ble).publish_state((fl & 0x01) != 0);
+            id(vv_power_sens).publish_state(data[2]);
+            id(vv_state_sens).publish_state(data[3]);
+            id(vv_fan_sw).publish_state((fl & 0x04) != 0);
+            id(vv_alt).publish_state((fl & 0x08) != 0);
+            id(vv_last_ms) = millis();
+            id(vv_aggiorna).execute();
+            return;
+          }
+
+interval:
+  # Pagina Vevor: controlla il timeout dei pacchetti ESP-NOW
+  - interval: 3s
+    then:
+      - script.execute: vv_aggiorna
+
+lvgl:
+  pages:
+    - id: pagina_webasto
+      bg_color: 0x0E1116
+      widgets:
+        - obj:
+            id: vv_chip_0
+            x: 16
+            y: 10
+            width: 52
+            height: 34
+            bg_color: 0x1A1F27
+            border_color: 0x2A313C
+            border_width: 1
+            radius: 10
+            pad_all: 0
+            shadow_width: 0
+            scrollable: false
+            widgets:
+              - label:
+                  id: vv_chip_l0
+                  align: CENTER
+                  text: "Ready"
+                  text_font: roboto_16
+                  text_color: 0x6B7482
+        - obj:
+            id: vv_chip_1
+            x: 77
+            y: 10
+            width: 72
+            height: 34
+            bg_color: 0x1A1F27
+            border_color: 0x2A313C
+            border_width: 1
+            radius: 10
+            pad_all: 0
+            shadow_width: 0
+            scrollable: false
+            widgets:
+              - label:
+                  id: vv_chip_l1
+                  align: CENTER
+                  text: "Warm-up"
+                  text_font: roboto_16
+                  text_color: 0x6B7482
+        - obj:
+            id: vv_chip_2
+            x: 158
+            y: 10
+            width: 68
+            height: 34
+            bg_color: 0x1A1F27
+            border_color: 0x2A313C
+            border_width: 1
+            radius: 10
+            pad_all: 0
+            shadow_width: 0
+            scrollable: false
+            widgets:
+              - label:
+                  id: vv_chip_l2
+                  align: CENTER
+                  text: "Self-test"
+                  text_font: roboto_16
+                  text_color: 0x6B7482
+        - obj:
+            id: vv_chip_3
+            x: 235
+            y: 10
+            width: 62
+            height: 34
+            bg_color: 0x1A1F27
+            border_color: 0x2A313C
+            border_width: 1
+            radius: 10
+            pad_all: 0
+            shadow_width: 0
+            scrollable: false
+            widgets:
+              - label:
+                  id: vv_chip_l3
+                  align: CENTER
+                  text: "Ignition"
+                  text_font: roboto_16
+                  text_color: 0x6B7482
+        - obj:
+            id: vv_chip_4
+            x: 306
+            y: 10
+            width: 64
+            height: 34
+            bg_color: 0x1A1F27
+            border_color: 0x2A313C
+            border_width: 1
+            radius: 10
+            pad_all: 0
+            shadow_width: 0
+            scrollable: false
+            widgets:
+              - label:
+                  id: vv_chip_l4
+                  align: CENTER
+                  text: "Heating"
+                  text_font: roboto_16
+                  text_color: 0x6B7482
+        - obj:
+            id: vv_chip_5
+            x: 379
+            y: 10
+            width: 83
+            height: 34
+            bg_color: 0x1A1F27
+            border_color: 0x2A313C
+            border_width: 1
+            radius: 10
+            pad_all: 0
+            shadow_width: 0
+            scrollable: false
+            widgets:
+              - label:
+                  id: vv_chip_l5
+                  align: CENTER
+                  text: "Shut down"
+                  text_font: roboto_16
+                  text_color: 0x6B7482
+        - label:
+            id: lbl_vv_sub
+            x: 16
+            y: 50
+            width: 448
+            text: "In attesa dati Vevor..."
+            text_font: roboto_16
+            text_color: 0x9AA4B2
+            text_align: CENTER
+        - button:
+            id: vv_btn_tp
+            x: 16
+            y: 72
+            width: 100
+            height: 76
+            styles: stile_nav
+            on_click:
+              - espnow.send:
+                  address: "${vevor_mac}"
+                  data: [70, 5]
+            widgets:
+              - label:
+                  id: vv_ic_tp
+                  align: TOP_MID
+                  y: 4
+                  text: "\U000F0E05"
+                  text_font: mdi_nav
+                  text_color: 0xE6E9EE
+              - label:
+                  align: BOTTOM_MID
+                  y: -4
+                  text: "Temp +"
+                  text_font: roboto_16
+                  text_color: 0x9AA4B2
+        - button:
+            id: vv_btn_tm
+            x: 16
+            y: 156
+            width: 100
+            height: 76
+            styles: stile_nav
+            on_click:
+              - espnow.send:
+                  address: "${vevor_mac}"
+                  data: [70, 6]
+            widgets:
+              - label:
+                  id: vv_ic_tm
+                  align: TOP_MID
+                  y: 4
+                  text: "\U000F0E04"
+                  text_font: mdi_nav
+                  text_color: 0xE6E9EE
+              - label:
+                  align: BOTTOM_MID
+                  y: -4
+                  text: "Temp -"
+                  text_font: roboto_16
+                  text_color: 0x9AA4B2
+        - button:
+            id: vv_btn_fire
+            x: 16
+            y: 240
+            width: 100
+            height: 76
+            styles: stile_nav
+            on_click:
+              - espnow.send:
+                  address: "${vevor_mac}"
+                  data: [70, 1]
+            widgets:
+              - label:
+                  id: vv_ic_fire
+                  align: TOP_MID
+                  y: 4
+                  text: "\U000F0238"
+                  text_font: mdi_nav
+                  text_color: 0xE6E9EE
+              - label:
+                  align: BOTTOM_MID
+                  y: -4
+                  text: "Accensione"
+                  text_font: roboto_16
+                  text_color: 0x9AA4B2
+        - button:
+            id: vv_btn_mode
+            x: 16
+            y: 324
+            width: 100
+            height: 76
+            styles: stile_nav
+            on_click:
+              - espnow.send:
+                  address: "${vevor_mac}"
+                  data: [70, 4]
+            widgets:
+              - label:
+                  id: vv_ic_mode
+                  align: TOP_MID
+                  y: 4
+                  text: "\U000F04E1"
+                  text_font: mdi_nav
+                  text_color: 0xE6E9EE
+              - label:
+                  id: lbl_vv_mode_txt
+                  align: BOTTOM_MID
+                  y: -4
+                  text: "Modo: Auto"
+                  text_font: roboto_16
+                  text_color: 0x9AA4B2
+        - button:
+            id: vv_btn_fp
+            x: 364
+            y: 72
+            width: 100
+            height: 76
+            styles: stile_nav
+            on_click:
+              - espnow.send:
+                  address: "${vevor_mac}"
+                  data: [70, 7]
+            widgets:
+              - label:
+                  id: vv_ic_fp
+                  align: TOP_MID
+                  y: 4
+                  text: "\U000F146F"
+                  text_font: mdi_nav
+                  text_color: 0xE6E9EE
+              - label:
+                  align: BOTTOM_MID
+                  y: -4
+                  text: "Vent. +"
+                  text_font: roboto_16
+                  text_color: 0x9AA4B2
+        - button:
+            id: vv_btn_fm
+            x: 364
+            y: 156
+            width: 100
+            height: 76
+            styles: stile_nav
+            on_click:
+              - espnow.send:
+                  address: "${vevor_mac}"
+                  data: [70, 8]
+            widgets:
+              - label:
+                  id: vv_ic_fm
+                  align: TOP_MID
+                  y: 4
+                  text: "\U000F1470"
+                  text_font: mdi_nav
+                  text_color: 0xE6E9EE
+              - label:
+                  align: BOTTOM_MID
+                  y: -4
+                  text: "Vent. -"
+                  text_font: roboto_16
+                  text_color: 0x9AA4B2
+        - button:
+            id: vv_btn_fan
+            x: 364
+            y: 240
+            width: 100
+            height: 76
+            styles: stile_nav
+            on_click:
+              - espnow.send:
+                  address: "${vevor_mac}"
+                  data: [70, 2]
+            widgets:
+              - label:
+                  id: vv_ic_fan
+                  align: TOP_MID
+                  y: 4
+                  text: "\U000F0210"
+                  text_font: mdi_nav
+                  text_color: 0xE6E9EE
+              - label:
+                  align: BOTTOM_MID
+                  y: -4
+                  text: "Fan"
+                  text_font: roboto_16
+                  text_color: 0x9AA4B2
+        - button:
+            id: vv_btn_alt
+            x: 364
+            y: 324
+            width: 100
+            height: 76
+            styles: stile_nav
+            on_click:
+              - espnow.send:
+                  address: "${vevor_mac}"
+                  data: [70, 3]
+            widgets:
+              - label:
+                  id: vv_ic_alt
+                  align: TOP_MID
+                  y: 4
+                  text: "\U000F02F5"
+                  text_font: mdi_nav
+                  text_color: 0xE6E9EE
+              - label:
+                  align: BOTTOM_MID
+                  y: -4
+                  text: "Altitudine"
+                  text_font: roboto_16
+                  text_color: 0x9AA4B2
+        - label:
+            id: lbl_vv_cap
+            x: 124
+            y: 74
+            width: 232
+            text: "Temperatura richiesta"
+            text_font: roboto_16
+            text_color: 0x9AA4B2
+            text_align: CENTER
+        - label:
+            id: lbl_vv_goal
+            x: 124
+            y: 92
+            width: 232
+            text: "--"
+            text_font: roboto_80
+            text_color: 0xE6E9EE
+            text_align: CENTER
+        - label:
+            id: vv_ic_room
+            x: 134
+            y: 204
+            text: "\U000F0F55"
+            text_font: mdi_24
+            text_color: 0x60A5FA
+        - label:
+            id: lbl_vv_room
+            x: 164
+            y: 205
+            text: "--"
+            text_font: roboto_20
+            text_color: 0xE6E9EE
+        - label:
+            x: 134
+            y: 232
+            text: "Room"
+            text_font: roboto_16
+            text_color: 0x9AA4B2
+        - label:
+            id: vv_ic_shell
+            x: 252
+            y: 204
+            text: "\U000F0438"
+            text_font: mdi_24
+            text_color: 0xFB923C
+        - label:
+            id: lbl_vv_shell
+            x: 282
+            y: 205
+            text: "--"
+            text_font: roboto_20
+            text_color: 0xE6E9EE
+        - label:
+            x: 252
+            y: 232
+            text: "Shell"
+            text_font: roboto_16
+            text_color: 0x9AA4B2
+        - label:
+            id: vv_ic_fanbig
+            x: 172
+            y: 266
+            text: "\U000F0210"
+            text_font: mdi_48
+            text_color: 0x6B7482
+        - label:
+            id: lbl_vv_fan
+            x: 236
+            y: 274
+            text: "--"
+            text_font: roboto_36
+            text_color: 0xE6E9EE
+        - label:
+            x: 124
+            y: 324
+            width: 232
+            text: "Velocità ventola"
+            text_font: roboto_16
+            text_color: 0x9AA4B2
+            text_align: CENTER
+        - label:
+            x: 168
+            y: 356
+            text: "\U000F010C"
+            text_font: mdi_24
+            text_color: 0x9AA4B2
+        - label:
+            id: lbl_vv_volt
+            x: 198
+            y: 357
+            text: "-- V"
+            text_font: roboto_20
+            text_color: 0xE6E9EE
+        - label:
+            id: vv_ic_ble
+            x: 300
+            y: 356
+            text: "\U000F00B2"
+            text_font: mdi_24
+            text_color: 0xF87171

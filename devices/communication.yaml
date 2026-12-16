@@ -1,0 +1,74 @@
+# Servizi di comunicazione condivisi: ESP-NOW (ricezione e smistamento pacchetti),
+# SNTP (data/ora) e IP Wi-Fi. La decodifica di ogni pacchetto e' nel modulo del
+# dispositivo proprietario.
+espnow:
+  id: my_espnow
+  auto_add_peer: true
+  peers:
+    - "${bms_mac}"   # MAC jbd-bms-ble
+    - "${renogy_mac}"   # MAC RENOGY DCC-MPTT Charger
+    - "${vevor_mac}"        # MAC Vevor (bt-vevor-ble)
+  # Pacchetti dal trasmettitore noto -> on_receive.
+  # on_unknown_peer / on_broadcast restano come rete di sicurezza.
+  on_receive:
+      then:
+        - script.execute:
+            id: rx_handler
+            payload: !lambda 'return std::vector<uint8_t>(data, data + size);'
+  on_unknown_peer:
+    - then:
+        - logger.log:
+            level: INFO
+            format: "RX unknown_peer (%u byte)"
+            args: ['(unsigned) size']
+        - script.execute:
+            id: rx_handler
+            payload: !lambda 'return std::vector<uint8_t>(data, data + size);'
+  on_broadcast:
+    - then:
+        - logger.log:
+            level: INFO
+            format: "RX broadcast (%u byte)"
+            args: ['(unsigned) size']
+        - script.execute:
+            id: rx_handler
+            payload: !lambda 'return std::vector<uint8_t>(data, data + size);'
+
+script:
+  # Dispatcher ESP-NOW: pacchetto = [ID][payload]. Smista ai moduli dispositivo.
+  #   ID 0, 1-18, 30  -> solar (Renogy DCC)      ID 19-20 -> temperature (DHT22)
+  #   ID 21-24        -> Shunt (INA226)          ID 40-42 -> battery (BMS JBD)
+  #   ID 60           -> vevor (riscaldatore)
+  - id: rx_handler
+    mode: queued
+    max_runs: 40
+    parameters:
+      payload: std::vector<uint8_t>
+    then:
+      - lambda: |-
+          // Pacchetto: [ID][payload]
+          const uint8_t *data = payload.data();
+          size_t size = payload.size();
+          if (size < 2) return;
+          ESP_LOGI("espnow_rx", "ID=%u size=%u", (unsigned) data[0], (unsigned) size);
+          uint8_t sid = data[0];
+          if (sid == 0 || sid == 30 || (sid >= 1 && sid <= 18)) id(rx_solar).execute(payload);
+          else if (sid == 19 || sid == 20) id(rx_temperature).execute(payload);
+          else if (sid >= 21 && sid <= 24) id(rx_shunt).execute(payload);
+          else if (sid >= 40 && sid <= 42) id(rx_battery).execute(payload);
+          else if (sid == 60) id(rx_vevor).execute(payload);
+          else if (size == 5) ESP_LOGW("espnow_rx", "ID sconosciuto %u", sid);
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "IP address"
+      id: wifi_ip
+
+# ---------------------------------------------------------------
+# Data e ora da internet (SNTP). Lo storico scorre alle :00 e :30 dell'orologio.
+# ---------------------------------------------------------------
+time:
+  - platform: sntp
+    id: sntp_time
+    timezone: Europe/Rome

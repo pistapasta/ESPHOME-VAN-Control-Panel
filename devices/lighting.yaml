@@ -1,0 +1,506 @@
+# Illuminazione/carichi: 2 Shelly Plus Uni via RPC (http_request) + relè segnaposto.
+# Switch Rele_1..6, polling stato, pagina LVGL "Relè".
+# ---------------------------------------------------------------
+# Abilitazione comandi e controlli web RPC per eventuali dispositivi smarthome
+# ---------------------------------------------------------------
+http_request:
+  timeout: 2s                      # i Shelly in LAN rispondono in pochi ms; 2 s limita il blocco dello schermo se uno e' spento
+  follow_redirects: true
+  verify_ssl: false
+
+globals:
+  # Shelly: cicli di pausa dopo un errore (backoff) per non bloccare lo schermo
+  - id: sh1_wait
+    type: int
+    initial_value: '0'
+  - id: sh2_wait
+    type: int
+    initial_value: '0'
+
+binary_sensor:
+  - platform: template
+    name: Rele_1_Input
+    id: sh_in_1
+  - platform: template
+    name: Rele_2_Input
+    id: sh_in_2
+  - platform: template
+    name: Rele_3_Input
+    id: sh_in_3
+  - platform: template
+    name: Rele_4_Input
+    id: sh_in_4
+  - platform: template
+    name: Shelly_1_Online
+    id: sh1_online
+    device_class: connectivity
+  - platform: template
+    name: Shelly_2_Online
+    id: sh2_online
+    device_class: connectivity
+
+switch:
+  - platform: template
+    name: Rele_1
+    id: rele_1
+    optimistic: true
+    restore_mode: DISABLED
+    turn_on_action:
+      - script.execute:
+          id: rl_apply
+          n: 1
+          stato: true
+      - http_request.get:
+          url: "http://${shelly1_host}/rpc/Switch.Set?id=0&on=true"
+          on_error:
+            then:
+              - logger.log: "Rele 1 (Dinette): comando Shelly non riuscito"
+    turn_off_action:
+      - script.execute:
+          id: rl_apply
+          n: 1
+          stato: false
+      - http_request.get:
+          url: "http://${shelly1_host}/rpc/Switch.Set?id=0&on=false"
+          on_error:
+            then:
+              - logger.log: "Rele 1 (Dinette): comando Shelly non riuscito"
+  - platform: template
+    name: Rele_2
+    id: rele_2
+    optimistic: true
+    restore_mode: DISABLED
+    turn_on_action:
+      - script.execute:
+          id: rl_apply
+          n: 2
+          stato: true
+      - http_request.get:
+          url: "http://${shelly1_host}/rpc/Switch.Set?id=1&on=true"
+          on_error:
+            then:
+              - logger.log: "Rele 2 (Segnapasso): comando Shelly non riuscito"
+    turn_off_action:
+      - script.execute:
+          id: rl_apply
+          n: 2
+          stato: false
+      - http_request.get:
+          url: "http://${shelly1_host}/rpc/Switch.Set?id=1&on=false"
+          on_error:
+            then:
+              - logger.log: "Rele 2 (Segnapasso): comando Shelly non riuscito"
+  - platform: template
+    name: Rele_3
+    id: rele_3
+    optimistic: true
+    restore_mode: DISABLED
+    turn_on_action:
+      - script.execute:
+          id: rl_apply
+          n: 3
+          stato: true
+      - http_request.get:
+          url: "http://${shelly2_host}/rpc/Switch.Set?id=0&on=true"
+          on_error:
+            then:
+              - logger.log: "Rele 3 (Esterna): comando Shelly non riuscito"
+    turn_off_action:
+      - script.execute:
+          id: rl_apply
+          n: 3
+          stato: false
+      - http_request.get:
+          url: "http://${shelly2_host}/rpc/Switch.Set?id=0&on=false"
+          on_error:
+            then:
+              - logger.log: "Rele 3 (Esterna): comando Shelly non riuscito"
+  - platform: template
+    name: Rele_4
+    id: rele_4
+    optimistic: true
+    restore_mode: DISABLED
+    turn_on_action:
+      - script.execute:
+          id: rl_apply
+          n: 4
+          stato: true
+      - http_request.get:
+          url: "http://${shelly2_host}/rpc/Switch.Set?id=1&on=true"
+          on_error:
+            then:
+              - logger.log: "Rele 4 (Esterna): comando Shelly non riuscito"
+    turn_off_action:
+      - script.execute:
+          id: rl_apply
+          n: 4
+          stato: false
+      - http_request.get:
+          url: "http://${shelly2_host}/rpc/Switch.Set?id=1&on=false"
+          on_error:
+            then:
+              - logger.log: "Rele 4 (Esterna): comando Shelly non riuscito"
+  - platform: template
+    name: Rele_5
+    id: rele_5
+    optimistic: true
+    restore_mode: DISABLED
+    turn_on_action:
+      - script.execute:
+          id: rl_apply
+          n: 5
+          stato: true
+      - logger.log: "Rele 5 (H2O): ON"   # sostituisci con l'azione reale
+    turn_off_action:
+      - script.execute:
+          id: rl_apply
+          n: 5
+          stato: false
+      - logger.log: "Rele 5 (H2O): OFF"   # sostituisci con l'azione reale
+  - platform: template
+    name: Rele_6
+    id: rele_6
+    optimistic: true
+    restore_mode: DISABLED
+    turn_on_action:
+      - script.execute:
+          id: rl_apply
+          n: 6
+          stato: true
+      - logger.log: "Rele 6 (Gradino): ON"   # sostituisci con l'azione reale
+    turn_off_action:
+      - script.execute:
+          id: rl_apply
+          n: 6
+          stato: false
+      - logger.log: "Rele 6 (Gradino): OFF"   # sostituisci con l'azione reale
+
+script:
+  # Relè: applica lo stato (acceso/spento) all'icona del pulsante: cambia solo icona e colore dell'icona
+  - id: rl_apply
+    mode: queued
+    max_runs: 20
+    parameters:
+      n: int
+      stato: bool
+    then:
+      - lambda: |-
+          lv_obj_t *ic[6] = {id(rl_ic_1), id(rl_ic_2), id(rl_ic_3), id(rl_ic_4), id(rl_ic_5), id(rl_ic_6)};
+          static const char *ic_on[6]  = {"\U000F06E9", "\U000F12BA", "\U000F0914", "\U000F1107", "\U000F078F", "\U000F04CD"};
+          static const char *ic_off[6] = {"\U000F0E4F", "\U000F12BB", "\U000F1B01", "\U000F1107", "\U000F078F", "\U000F04CD"};
+          if (n < 1 || n > 6 || ic[n - 1] == nullptr) return;
+          lv_label_set_text(ic[n - 1], stato ? ic_on[n - 1] : ic_off[n - 1]);
+          lv_obj_set_style_text_color(ic[n - 1], lv_color_hex(stato ? 0x4ADE80 : 0xE6E9EE), 0);
+
+  # Relè 1-4: stato dell'ingresso fisico dello shelly (icona piccola in basso a sinistra)
+  - id: rl_input
+    mode: queued
+    max_runs: 20
+    parameters:
+      n: int
+      stato: bool
+    then:
+      - lambda: |-
+          lv_obj_t *in[4] = {id(rl_in_1), id(rl_in_2), id(rl_in_3), id(rl_in_4)};
+          if (n < 1 || n > 4 || in[n - 1] == nullptr) return;
+          lv_label_set_text(in[n - 1], stato ? "\U000F10D9" : "\U000F0E9F");
+          lv_obj_set_style_text_color(in[n - 1], lv_color_hex(stato ? 0x60A5FA : 0x6B7482), 0);
+
+  # Lettura stato dello shelly 1 (uscite + ingressi) ogni 2-3 s
+  - id: shelly_poll_1
+    mode: single
+    then:
+      - http_request.get:
+          url: "http://${shelly1_host}/rpc/Shelly.GetStatus"
+          timeout: 2s
+          capture_response: true
+          max_response_buffer_size: 4096   # Shelly.GetStatus pesa circa 2-3 kB
+          on_response:
+            then:
+              - lambda: |-
+                  bool ok = false;
+                  if (response->status_code == 200) {
+                    ok = json::parse_json(body, [](JsonObject root) -> bool {
+                    {
+                      JsonVariant sw = root["switch:0"];
+                      JsonVariant in = root["input:0"];
+                      bool o = sw["output"] | false;
+                      bool i = in["state"] | false;   // input di tipo button: nessuno stato persistente
+                      id(rele_1).publish_state(o);
+                      id(rl_apply).execute(1, o);
+                      id(sh_in_1).publish_state(i);
+                      id(rl_input).execute(1, i);
+                    }
+                    {
+                      JsonVariant sw = root["switch:1"];
+                      JsonVariant in = root["input:1"];
+                      bool o = sw["output"] | false;
+                      bool i = in["state"] | false;   // input di tipo button: nessuno stato persistente
+                      id(rele_2).publish_state(o);
+                      id(rl_apply).execute(2, o);
+                      id(sh_in_2).publish_state(i);
+                      id(rl_input).execute(2, i);
+                    }
+                      return true;
+                    });
+                  }
+                  id(sh1_online).publish_state(ok);
+                  id(sh1_wait) = ok ? 0 : 12;
+          on_error:
+            then:
+              - lambda: |-
+                  id(sh1_online).publish_state(false);
+                  id(sh1_wait) = 12;
+
+  # Lettura stato dello shelly 2 (uscite + ingressi) ogni 2-3 s
+  - id: shelly_poll_2
+    mode: single
+    then:
+      - http_request.get:
+          url: "http://${shelly2_host}/rpc/Shelly.GetStatus"
+          timeout: 2s
+          capture_response: true
+          max_response_buffer_size: 4096   # Shelly.GetStatus pesa circa 2-3 kB
+          on_response:
+            then:
+              - lambda: |-
+                  bool ok = false;
+                  if (response->status_code == 200) {
+                    ok = json::parse_json(body, [](JsonObject root) -> bool {
+                    {
+                      JsonVariant sw = root["switch:0"];
+                      JsonVariant in = root["input:0"];
+                      bool o = sw["output"] | false;
+                      bool i = in["state"] | false;   // input di tipo button: nessuno stato persistente
+                      id(rele_3).publish_state(o);
+                      id(rl_apply).execute(3, o);
+                      id(sh_in_3).publish_state(i);
+                      id(rl_input).execute(3, i);
+                    }
+                    {
+                      JsonVariant sw = root["switch:1"];
+                      JsonVariant in = root["input:1"];
+                      bool o = sw["output"] | false;
+                      bool i = in["state"] | false;   // input di tipo button: nessuno stato persistente
+                      id(rele_4).publish_state(o);
+                      id(rl_apply).execute(4, o);
+                      id(sh_in_4).publish_state(i);
+                      id(rl_input).execute(4, i);
+                    }
+                      return true;
+                    });
+                  }
+                  id(sh2_online).publish_state(ok);
+                  id(sh2_wait) = ok ? 0 : 12;
+          on_error:
+            then:
+              - lambda: |-
+                  id(sh2_online).publish_state(false);
+                  id(sh2_wait) = 12;
+
+interval:
+  # Shelly: polling di uscite e ingressi (dopo un errore pausa di 5 cicli per non bloccare lo schermo)
+  - interval: 5s
+    then:
+      - if:
+          condition:
+            and:
+              - wifi.connected:
+              - lambda: 'return id(sh1_wait) == 0;'
+          then:
+            - script.execute: shelly_poll_1
+          else:
+            - lambda: 'if (id(sh1_wait) > 0) id(sh1_wait)--;'
+  - interval: 6s
+    then:
+      - if:
+          condition:
+            and:
+              - wifi.connected:
+              - lambda: 'return id(sh2_wait) == 0;'
+          then:
+            - script.execute: shelly_poll_2
+          else:
+            - lambda: 'if (id(sh2_wait) > 0) id(sh2_wait)--;'
+
+lvgl:
+  pages:
+    - id: pagina_rele
+      bg_color: 0x0E1116
+      widgets:
+        - label:
+            x: 16
+            y: 14
+            text: "Relè"
+            text_font: roboto_20
+            text_color: 0xE6E9EE
+        - button:
+            id: rl_btn_1
+            x: 16
+            y: 56
+            width: 140
+            height: 164
+            styles: stile_nav
+            on_click:
+              - switch.toggle: rele_1
+            widgets:
+              - label:
+                  id: rl_ic_1
+                  align: CENTER
+                  y: -30
+                  text: "\U000F0E4F"
+                  text_font: mdi_64
+                  text_color: 0xE6E9EE
+              - label:
+                  align: BOTTOM_MID
+                  y: -36
+                  text: "Dinette"
+                  text_font: roboto_20
+                  text_color: 0x9AA4B2
+              - label:
+                  id: rl_in_1
+                  align: BOTTOM_LEFT
+                  x: 8
+                  y: -8
+                  text: "\U000F0E9F"
+                  text_font: mdi_24
+                  text_color: 0x6B7482
+        - button:
+            id: rl_btn_2
+            x: 170
+            y: 56
+            width: 140
+            height: 164
+            styles: stile_nav
+            on_click:
+              - switch.toggle: rele_2
+            widgets:
+              - label:
+                  id: rl_ic_2
+                  align: CENTER
+                  y: -30
+                  text: "\U000F12BB"
+                  text_font: mdi_64
+                  text_color: 0xE6E9EE
+              - label:
+                  align: BOTTOM_MID
+                  y: -36
+                  text: "Segnapasso"
+                  text_font: roboto_20
+                  text_color: 0x9AA4B2
+              - label:
+                  id: rl_in_2
+                  align: BOTTOM_LEFT
+                  x: 8
+                  y: -8
+                  text: "\U000F0E9F"
+                  text_font: mdi_24
+                  text_color: 0x6B7482
+        - button:
+            id: rl_btn_3
+            x: 324
+            y: 56
+            width: 140
+            height: 164
+            styles: stile_nav
+            on_click:
+              - switch.toggle: rele_3
+            widgets:
+              - label:
+                  id: rl_ic_3
+                  align: CENTER
+                  y: -30
+                  text: "\U000F1B01"
+                  text_font: mdi_64
+                  text_color: 0xE6E9EE
+              - label:
+                  align: BOTTOM_MID
+                  y: -36
+                  text: "Esterna"
+                  text_font: roboto_20
+                  text_color: 0x9AA4B2
+              - label:
+                  id: rl_in_3
+                  align: BOTTOM_LEFT
+                  x: 8
+                  y: -8
+                  text: "\U000F0E9F"
+                  text_font: mdi_24
+                  text_color: 0x6B7482
+        - button:
+            id: rl_btn_4
+            x: 16
+            y: 232
+            width: 140
+            height: 164
+            styles: stile_nav
+            on_click:
+              - switch.turn_on: rele_4
+            widgets:
+              - label:
+                  id: rl_ic_4
+                  align: CENTER
+                  y: -30
+                  text: "\U000F1107"
+                  text_font: mdi_64
+                  text_color: 0xE6E9EE
+              - label:
+                  align: BOTTOM_MID
+                  y: -36
+                  text: "Esterna"
+                  text_font: roboto_20
+                  text_color: 0x9AA4B2
+              - label:
+                  id: rl_in_4
+                  align: BOTTOM_LEFT
+                  x: 8
+                  y: -8
+                  text: "\U000F0E9F"
+                  text_font: mdi_24
+                  text_color: 0x6B7482
+        - button:
+            id: rl_btn_5
+            x: 170
+            y: 232
+            width: 140
+            height: 164
+            styles: stile_nav
+            on_click:
+              - switch.toggle: rele_5
+            widgets:
+              - label:
+                  id: rl_ic_5
+                  align: CENTER
+                  y: -30
+                  text: "\U000F078F"
+                  text_font: mdi_64
+                  text_color: 0xE6E9EE
+              - label:
+                  align: BOTTOM_MID
+                  y: -36
+                  text: "H2O"
+                  text_font: roboto_20
+                  text_color: 0x9AA4B2
+        - button:
+            id: rl_btn_6
+            x: 324
+            y: 232
+            width: 140
+            height: 164
+            styles: stile_nav
+            on_click:
+              - switch.toggle: rele_6
+            widgets:
+              - label:
+                  id: rl_ic_6
+                  align: CENTER
+                  y: -30
+                  text: "\U000F04CD"
+                  text_font: mdi_64
+                  text_color: 0xE6E9EE
+              - label:
+                  align: BOTTOM_MID
+                  y: -36
+                  text: "Gradino"
+                  text_font: roboto_20
+                  text_color: 0x9AA4B2

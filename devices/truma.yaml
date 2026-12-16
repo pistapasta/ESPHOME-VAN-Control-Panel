@@ -1,0 +1,6 @@
+# Truma: predisposizione. Attualmente la pagina e' vuota (la navigazione e' in interface/navbar.yaml).
+lvgl:
+  pages:
+    - id: pagina_truma
+      bg_color: 0x0E1116
+      widgets: []

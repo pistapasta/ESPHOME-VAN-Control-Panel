@@ -1,0 +1,255 @@
+# Regolatore/caricabatterie Renogy DCC MPPT (dati via ESP-NOW):
+# sensori, decodifica pacchetti, card della Home (Carica / Fotovoltaico) e aggiornamento etichette.
+text_sensor:
+  - platform: template
+    name: DCC_Status
+    id: rx_charging_status
+
+sensor:
+  - platform: template
+    name: DCC_BS_Percent
+    id: rx_battery_percentage
+    device_class: "battery"
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+  - platform: template
+    name: DCC_BS_Volt
+    id: rx_battery_voltage
+    device_class: voltage
+    unit_of_measurement: "V"
+    accuracy_decimals: 1
+  - platform: template
+    name: DCC_BS_Amps
+    id: rx_battery_current
+    device_class: "current"
+    unit_of_measurement: "A"
+    accuracy_decimals: 2
+  - platform: template
+    name: DCC_BS_Temp
+    id: rx_battery_temperature
+    device_class: "temperature"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+  - platform: template
+    name: DCC_Temp
+    id: rx_controller_temperature
+    device_class: "temperature"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+  - platform: template
+    name: DCC_BM_Volt
+    id: rx_load_voltage
+    device_class: voltage
+    unit_of_measurement: "V"
+    accuracy_decimals: 1
+  - platform: template
+    name: DCC_BM_Amps
+    id: rx_load_current
+    device_class: current
+    unit_of_measurement: "A"
+    accuracy_decimals: 2
+  - platform: template
+    name: DCC_BM_Power
+    id: rx_load_power
+    device_class: "power"
+    unit_of_measurement: "W"
+    accuracy_decimals: 0
+  - platform: template
+    name: DCC_FV_Volt
+    id: rx_pv_voltage
+    device_class: voltage
+    unit_of_measurement: "V"
+    accuracy_decimals: 1
+  - platform: template
+    name: DCC_FV_Amps
+    id: rx_pv_current
+    device_class: current
+    unit_of_measurement: "A"
+    accuracy_decimals: 2
+  - platform: template
+    name: DCC_FV_Power
+    id: rx_pv_power
+    device_class: "power"
+    unit_of_measurement: "W"
+    accuracy_decimals: 0
+  - platform: template
+    name: DCC_Today_Max_Charging_W
+    id: rx_max_charging_power_today
+    device_class: "power"
+    unit_of_measurement: "W"
+    accuracy_decimals: 0
+  - platform: template
+    name: DCC_Today_Max_Discharging_W
+    id: rx_max_discharging_power_today
+    device_class: "power"
+    unit_of_measurement: "W"
+    accuracy_decimals: 0
+  - platform: template
+    name: DCC_Today_Charging_Ah
+    id: rx_charging_amp_hours_today
+    unit_of_measurement: "Ah"
+    accuracy_decimals: 0
+  - platform: template
+    name: DCC_Today_Discharging_Ah
+    id: rx_discharging_amp_hours_today
+    unit_of_measurement: "Ah"
+    accuracy_decimals: 0
+  - platform: template
+    name: DCC_Today_Power_Generation_Wh
+    id: rx_power_generation_today
+    device_class: "energy"
+    unit_of_measurement: "Wh"
+    accuracy_decimals: 0
+  - platform: template
+    name: DCC_Today_Power_Consumption_Wh
+    id: rx_power_consumption_today
+    device_class: "energy"
+    unit_of_measurement: "Wh"
+    accuracy_decimals: 0
+  - platform: template
+    name: DCC_Total_Power_Generation_kWh
+    id: rx_power_generation_total
+    device_class: "energy"
+    unit_of_measurement: "kWh"
+    accuracy_decimals: 1
+
+binary_sensor:
+  - platform: template
+    name: DCC_BLE_Online
+    id: rx_ble_presence
+    device_class: connectivity
+
+script:
+  # Decodifica pacchetti Renogy: testo (ID 0), presenza BLE (ID 30), float ID 1-18
+  - id: rx_solar
+    mode: queued
+    max_runs: 40
+    parameters:
+      payload: std::vector<uint8_t>
+    then:
+      - lambda: |-
+          const uint8_t *data = payload.data();
+          size_t size = payload.size();
+          uint8_t sid = data[0];
+          if (sid == 0) {  // testo
+            id(rx_charging_status).publish_state(std::string((const char *) data + 1, size - 1));
+            return;
+          }
+          if (sid == 30) {  // bool
+            id(rx_ble_presence).publish_state(data[1] != 0);
+            return;
+          }
+          if (size != 5) return;  // float = 1 + 4 byte
+          float v;
+          memcpy(&v, data + 1, 4);
+
+          switch (sid) {
+            case 1:  id(rx_battery_percentage).publish_state(v); break;
+            case 2:  id(rx_battery_voltage).publish_state(v); break;
+            case 3:  id(rx_battery_current).publish_state(v); break;
+            case 4:  id(rx_battery_temperature).publish_state(v); break;
+            case 5:  id(rx_controller_temperature).publish_state(v); break;
+            case 6:  id(rx_load_voltage).publish_state(v); break;
+            case 7:  id(rx_load_current).publish_state(v); break;
+            case 8:  id(rx_load_power).publish_state(v); break;
+            case 9:  id(rx_pv_voltage).publish_state(v); break;
+            case 10: id(rx_pv_current).publish_state(v); break;
+            case 11: id(rx_pv_power).publish_state(v); break;
+            case 12: id(rx_max_charging_power_today).publish_state(v); break;
+            case 13: id(rx_max_discharging_power_today).publish_state(v); break;
+            case 14: id(rx_charging_amp_hours_today).publish_state(v); break;
+            case 15: id(rx_discharging_amp_hours_today).publish_state(v); break;
+            case 16: id(rx_power_generation_today).publish_state(v); break;
+            case 17: id(rx_power_consumption_today).publish_state(v); break;
+            case 18: id(rx_power_generation_total).publish_state(v); break;
+            default: break;
+          }
+
+lvgl:
+  pages:
+    - id: !extend pagina_home
+      widgets:
+        - obj:
+            x: 16
+            y: 56
+            width: 218
+            height: 168
+            styles: stile_card
+            scrollable: false
+            widgets:
+                - label:
+                    align: TOP_LEFT
+                    text: "Carica"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+                - label:
+                    align: TOP_RIGHT
+                    text: "\U000F01FA"
+                    text_font: mdi_48
+                    text_color: 0x4ADE80
+                - label:
+                    id: lbl_load_val
+                    align: LEFT_MID
+                    text: "-- W"
+                    text_font: roboto_36
+                    text_color: 0x4ADE80
+                - label:
+                    id: lbl_load_sub
+                    align: BOTTOM_LEFT
+                    text: "-- V / -- A"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+        - obj:
+            x: 246
+            y: 56
+            width: 218
+            height: 168
+            styles: stile_card
+            scrollable: false
+            widgets:
+                - label:
+                    align: TOP_LEFT
+                    text: "Fotovoltaico"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+                - label:
+                    align: TOP_RIGHT
+                    text: "\U000F1A73"
+                    text_font: mdi_48
+                    text_color: 0xFBBF24
+                - label:
+                    id: lbl_pv_val
+                    align: LEFT_MID
+                    text: "-- W"
+                    text_font: roboto_36
+                    text_color: 0xFBBF24
+                - label:
+                    id: lbl_pv_sub
+                    align: BOTTOM_LEFT
+                    text: "-- V / -- A"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+
+interval:
+  - interval: 10s
+    then:
+      - lvgl.label.update:
+          id: lbl_pv_val
+          text:
+            format: "%.0f W"
+            args: ['id(rx_pv_power).state']
+      - lvgl.label.update:
+          id: lbl_pv_sub
+          text:
+            format: "%.1f V / %.1f A"
+            args: ['id(rx_pv_voltage).state', 'id(rx_pv_current).state']
+      - lvgl.label.update:
+          id: lbl_load_val
+          text:
+            format: "%.0f W"
+            args: ['id(rx_load_power).state']
+      - lvgl.label.update:
+          id: lbl_load_sub
+          text:
+            format: "%.1f V / %.1f A"
+            args: ['id(rx_load_voltage).state', 'id(rx_load_current).state']

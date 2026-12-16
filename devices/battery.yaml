@@ -1,0 +1,1479 @@
+# Batteria / BMS JBD (dati e comandi via ESP-NOW): globali dello storico, sensori,
+# comandi, decodifica, grafico 12 h, pagine LVGL "Batteria" e "Stato BMS".
+globals:
+  # Slot 0..22 = mezz'ore completate (0 = la piu' vecchia, 22 = l'ultima); lo slot 23 del grafico
+  # e' la mezz'ora in corso, calcolata in RAM da hr_sum_*/hr_n. Salvati in flash solo quando
+  # cambiano, cioe' una volta ogni 30 min (e allo spegnimento/OTA).
+  - id: hist_ch
+    type: float[24]
+    restore_value: yes
+  - id: hist_dis
+    type: float[24]
+    restore_value: yes
+  - id: hr_sum_ch
+    type: float
+    restore_value: yes
+    update_interval: 5min
+    initial_value: '0'
+  - id: hr_sum_dis
+    type: float
+    restore_value: yes
+    update_interval: 5min
+    initial_value: '0'
+  - id: hr_n
+    type: int
+    restore_value: yes
+    update_interval: 5min
+    initial_value: '0'
+  # Secondi di funzionamento accumulati nella mezz'ora in corso. Salvato in flash, cosi' lo
+  # storico avanza anche con riavvii frequenti e SENZA orario (non dipende da NTP/internet).
+  - id: hr_elapsed
+    type: int
+    restore_value: yes
+    update_interval: 5min
+    initial_value: '0'
+  # Diagnostica: millis() dell'ultimo pacchetto BMS ricevuto (0 = mai)
+  - id: last_bms_ms
+    type: uint32_t
+    initial_value: '0'
+
+esphome:
+  on_boot:
+    - priority: -100
+      then:
+        - script.execute: ridisegna_grafico_bms
+
+text_sensor:
+  - platform: template
+    name: bms_state_errors
+    id: bms_errors_text
+
+sensor:
+  - platform: template
+    name: bms_voltage
+    id: bms_v
+    device_class: voltage
+    unit_of_measurement: "V"
+    accuracy_decimals: 2
+  - platform: template
+    name: bms_current
+    id: bms_a
+    device_class: current
+    unit_of_measurement: "A"
+    accuracy_decimals: 2
+  - platform: template
+    name: bms_state_of_charge
+    id: bms_soc
+    device_class: "battery"
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+  - platform: template
+    name: bms_Temperature
+    id: bms_t
+    icon: "mdi:temperature-celsius"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+  - platform: template
+    name: bms_capacity
+    id: bms_ah
+    unit_of_measurement: "Ah"
+    accuracy_decimals: 1
+  - platform: template
+    name: bms_power
+    id: bms_w
+    device_class: power
+    unit_of_measurement: "W"
+    accuracy_decimals: 1
+  - platform: template
+    name: bms_power_charging
+    id: bms_w_ch
+    device_class: power
+    unit_of_measurement: "W"
+    accuracy_decimals: 1
+  - platform: template
+    name: bms_power_discharging
+    id: bms_w_dis
+    device_class: power
+    unit_of_measurement: "W"
+    accuracy_decimals: 1
+  - platform: template
+    name: bms_errors_bitmask
+    id: bms_errors_bitmask
+    accuracy_decimals: 0
+  - platform: template
+    name: bms_remaining_charging_time
+    id: bms_rem_chg
+    unit_of_measurement: "h"
+    accuracy_decimals: 1
+  - platform: template
+    name: bms_remaining_discharging_time
+    id: bms_rem_dis
+    unit_of_measurement: "h"
+    accuracy_decimals: 1
+
+binary_sensor:
+  - platform: template
+    name: bms_state_heating
+    id: bms_heating
+  - platform: template
+    name: bms_state_balancing
+    id: bms_balancing
+  - platform: template
+    name: bms_state_online
+    id: bms_online
+    device_class: connectivity
+  - platform: template
+    name: bms_state_alarm
+    id: bms_alarm
+    device_class: problem
+  - platform: template
+    name: bms_state_charging
+    id: bms_chg
+  - platform: template
+    name: bms_state_discharging
+    id: bms_dis
+
+button:
+  - platform: template
+    name: "BMS Reset Errori"
+    id: bms_clear_alarm_btn
+    on_press:
+      - logger.log: "Invio comando reset errori al BMS"
+      - espnow.send:
+          address: "${bms_mac}"   # MAC jbd-bms-ble
+          data: [50, 1]
+  - platform: template
+    name: "BMS Charging Toggle"
+    id: bms_charging_btn
+    on_press:
+      - espnow.send:
+          address: "${bms_mac}"   # MAC jbd-bms-ble
+          data: [50, 3]
+  - platform: template
+    name: "BMS Discharging Toggle"
+    id: bms_discharging_btn
+    on_press:
+      - espnow.send:
+          address: "${bms_mac}"   # MAC jbd-bms-ble
+          data: [50, 4]
+  - platform: template
+    name: "BMS Bilanciamento"
+    id: bms_balance_btn
+    on_press:
+      - logger.log: "Invio comando bilanciamento BMS"
+      - espnow.send:
+          address: "${bms_mac}"   # MAC jbd-bms-ble
+          data: [50, 2]
+
+script:
+  # Ridisegna le 24 coppie di barre carica/scarica, 30 min l'una (scala automatica, minimo 50 W)
+  - id: ridisegna_grafico_bms
+    then:
+      - lambda: |-
+          static lv_obj_t *bc[24] = {id(bc_0), id(bc_1), id(bc_2), id(bc_3), id(bc_4), id(bc_5), id(bc_6), id(bc_7), id(bc_8), id(bc_9), id(bc_10), id(bc_11), id(bc_12), id(bc_13), id(bc_14), id(bc_15), id(bc_16), id(bc_17), id(bc_18), id(bc_19), id(bc_20), id(bc_21), id(bc_22), id(bc_23)};
+          static lv_obj_t *bd[24] = {id(bd_0), id(bd_1), id(bd_2), id(bd_3), id(bd_4), id(bd_5), id(bd_6), id(bd_7), id(bd_8), id(bd_9), id(bd_10), id(bd_11), id(bd_12), id(bd_13), id(bd_14), id(bd_15), id(bd_16), id(bd_17), id(bd_18), id(bd_19), id(bd_20), id(bd_21), id(bd_22), id(bd_23)};
+          float vc[24], vd[24];
+          for (int i = 0; i < 23; i++) {
+            vc[i] = id(hist_ch)[i];
+            vd[i] = id(hist_dis)[i];
+          }
+          vc[23] = id(hr_n) > 0 ? id(hr_sum_ch) / id(hr_n) : 0.0f;   // mezz'ora in corso
+          vd[23] = id(hr_n) > 0 ? id(hr_sum_dis) / id(hr_n) : 0.0f;
+          float mx = 50.0f;
+          for (int i = 0; i < 24; i++) {
+            mx = fmaxf(mx, vc[i]);
+            mx = fmaxf(mx, vd[i]);
+          }
+          int m = (int) ceilf(mx);
+          for (int i = 0; i < 24; i++) {
+            lv_bar_set_range(bc[i], 0, m);
+            lv_bar_set_value(bc[i], (int) vc[i], LV_ANIM_OFF);
+            lv_bar_set_range(bd[i], 0, m);
+            lv_bar_set_value(bd[i], (int) vd[i], LV_ANIM_OFF);
+          }
+          lv_label_set_text_fmt(id(lbl_chart_max), "max %d W", m);
+
+  # Sottopagina stato BMS: aggiorna icone/testi dai pacchetti 41 e 42
+  - id: bms_stato_aggiorna
+    mode: restart
+    then:
+      - lambda: |-
+          auto riga = [](lv_obj_t *ic, lv_obj_t *val, bool on, uint32_t col, const char *t_on, const char *t_off) {
+            if (ic == nullptr || val == nullptr) return;
+            lv_label_set_text(val, on ? t_on : t_off);
+            lv_obj_set_style_text_color(val, lv_color_hex(on ? col : 0x9AA4B2), 0);
+            lv_obj_set_style_text_color(ic, lv_color_hex(on ? col : 0x6B7482), 0);
+          };
+          auto tempo = [](lv_obj_t *val, float h, bool carica) {
+            if (val == nullptr) return;
+            char b[24];
+            if (std::isnan(h)) snprintf(b, sizeof(b), "--");
+            else if (h <= 0.0f) snprintf(b, sizeof(b), carica ? "Completa" : "0 min");
+            else if (h >= 100.0f) snprintf(b, sizeof(b), ">99 h");
+            else {
+              int m = (int) lroundf(h * 60.0f);
+              snprintf(b, sizeof(b), "%dh %02dm", m / 60, m % 60);
+            }
+            lv_label_set_text(val, b);
+          };
+          riga(id(bs_ic_bal), id(bs_val_bal), id(bms_balancing).state, 0x60A5FA, "Attivo", "Inattivo");
+          riga(id(bs_ic_heat), id(bs_val_heat), id(bms_heating).state, 0xFB923C, "Attivo", "Inattivo");
+          riga(id(bs_ic_chg), id(bs_val_chg), id(bms_chg).state, 0x4ADE80, "ON", "OFF");
+          riga(id(bs_ic_dis), id(bs_val_dis), id(bms_dis).state, 0xFBBF24, "ON", "OFF");
+          tempo(id(bs_val_tchg), id(bms_rem_chg).state, true);
+          tempo(id(bs_val_tdis), id(bms_rem_dis).state, false);
+
+  # Decodifica pacchetti BMS JBD: ID 40 (misure), 41 (stato+diagnostiche), 42 (MOSFET+tempi)
+  - id: rx_battery
+    mode: queued
+    max_runs: 40
+    parameters:
+      payload: std::vector<uint8_t>
+    then:
+      - lambda: |-
+          const uint8_t *data = payload.data();
+          size_t size = payload.size();
+          uint8_t sid = data[0];
+          if (sid == 42) {   // BMS: MOSFET carica/scarica + tempi residui
+            if (size != 6) return;
+            uint8_t f = data[1];
+            int16_t tc = (int16_t)(data[2] | (data[3] << 8));
+            int16_t td = (int16_t)(data[4] | (data[5] << 8));
+            id(bms_chg).publish_state((f & 0x01) != 0);
+            id(bms_dis).publish_state((f & 0x02) != 0);
+            id(bms_rem_chg).publish_state(tc == 0x7FFF ? NAN : tc / 10.0f);
+            id(bms_rem_dis).publish_state(td == 0x7FFF ? NAN : td / 10.0f);
+            id(bms_stato_aggiorna).execute();
+            return;
+          }
+          if (sid == 40) {   // BMS JBD
+            if (size != 17) return;
+            auto g = [&](int i){ return (int16_t)(data[i] | (data[i+1] << 8)); };
+            id(bms_v).publish_state(g(1) / 100.0f);
+            id(bms_a).publish_state(g(3) / 100.0f);
+            id(bms_soc).publish_state(g(5) / 10.0f);
+            id(bms_t).publish_state(g(7) / 10.0f);
+            id(bms_ah).publish_state(g(9) / 100.0f);
+            id(bms_w).publish_state(g(11) / 10.0f);
+            id(bms_w_ch).publish_state(g(13) / 10.0f);
+            id(bms_w_dis).publish_state(g(15) / 10.0f);
+            // Storico: media di potenza in carica/scarica della mezz'ora in corso (solo RAM)
+            float w_ch = fmaxf(0.0f, g(13) / 10.0f);
+            float w_dis = fmaxf(0.0f, g(15) / 10.0f);
+            id(hr_sum_ch) += w_ch;
+            id(hr_sum_dis) += w_dis;
+            id(hr_n) += 1;
+            id(last_bms_ms) = millis();
+            // Primo pacchetto dopo l'avvio: disegna subito la barra corrente
+            static bool primo_pacchetto = true;
+            if (primo_pacchetto) {
+              primo_pacchetto = false;
+              id(ridisegna_grafico_bms).execute();
+            }
+            return;
+          }
+          if (sid == 41) {   // BMS stato + diagnostiche
+            if (size != 4) return;
+            uint8_t f = data[1];
+            uint16_t err = data[2] | (data[3] << 8);
+            id(bms_heating).publish_state(f & 0x04);
+            id(bms_balancing).publish_state(f & 0x08);
+            id(bms_online).publish_state(f & 0x10);
+            id(bms_errors_bitmask).publish_state(err);
+            id(bms_alarm).publish_state(err != 0);
+
+            static const char *names[] = {
+              "Sovratensione cella", "Sottotensione cella",
+              "Sovratensione pacco", "Sottotensione pacco",
+              "Sovratemp. carica", "Sottotemp. carica",
+              "Sovratemp. scarica", "Sottotemp. scarica",
+              "Sovracorrente carica", "Sovracorrente scarica",
+              "Cortocircuito", "Errore IC frontend", "Blocco MOSFET software"
+            };
+            std::string s;
+            for (int i = 0; i < 13; i++) {
+              if (err & (1 << i)) {
+              if (!s.empty()) s += ", ";
+              s += names[i];
+              }
+            }
+            id(bms_errors_text).publish_state(s.empty() ? "Nessun errore" : s);
+            id(bms_stato_aggiorna).execute();
+            return;
+          }
+
+interval:
+  # Ogni 30 s conta il tempo di funzionamento; a 30 minuti la mezz'ora in corso entra nello
+  # storico (slot 22). Nessun legame con orologio/NTP/internet: il contatore e' in flash,
+  # quindi sopravvive ai riavvii.
+  - interval: 30s
+    then:
+      - lambda: |-
+          id(hr_elapsed) += 30;
+          if (id(hr_elapsed) < 1800) return;
+          id(hr_elapsed) = 0;
+          for (int i = 0; i < 22; i++) {
+            id(hist_ch)[i] = id(hist_ch)[i + 1];
+            id(hist_dis)[i] = id(hist_dis)[i + 1];
+          }
+          id(hist_ch)[22] = id(hr_n) > 0 ? id(hr_sum_ch) / id(hr_n) : 0.0f;
+          id(hist_dis)[22] = id(hr_n) > 0 ? id(hr_sum_dis) / id(hr_n) : 0.0f;
+          id(hr_sum_ch) = 0;
+          id(hr_sum_dis) = 0;
+          id(hr_n) = 0;
+      - script.execute: ridisegna_grafico_bms
+
+  # Aggiornamento etichette/barre della pagina Batteria (ogni 10 s)
+  - interval: 10s
+    then:
+      - lvgl.label.update:
+          id: lbl_soc_val
+          text:
+            format: "%.0f %%"
+            args: ['id(bms_soc).state']
+      - lvgl.label.update:
+          id: lbl_soc_ah
+          text:
+            format: "%.1f Ah"
+            args: ['id(bms_ah).state']
+      - lvgl.label.update:
+          id: lbl_bms_v
+          text:
+            format: "%.2f V"
+            args: ['id(bms_v).state']
+      - lvgl.label.update:
+          id: lbl_bms_a
+          text:
+            format: "%.2f A"
+            args: ['id(bms_a).state']
+      - lvgl.label.update:
+          id: lbl_bms_t
+          text:
+            format: "%.1f °C"
+            args: ['id(bms_t).state']
+      - lvgl.label.update:
+          id: lbl_leg_ch
+          text:
+            format: "Carica %.0f W"
+            args: ['id(bms_w_ch).state']
+      - lvgl.label.update:
+          id: lbl_leg_dis
+          text:
+            format: "Scarica %.0f W"
+            args: ['id(bms_w_dis).state']
+      - lvgl.label.update:
+          id: lbl_bms_err
+          text:
+            format: "Errore: %s"
+            args: ['id(bms_errors_text).state.c_str()']
+      - lvgl.bar.update:
+          id: bar_soc
+          value: !lambda 'return isnan(id(bms_soc).state) ? 0 : id(bms_soc).state;'
+      - if:
+          condition:
+            binary_sensor.is_on: bms_alarm
+          then:
+            - lvgl.widget.show: lbl_bms_err
+            - lvgl.widget.hide: lbl_bms_ok
+          else:
+            - lvgl.widget.hide: lbl_bms_err
+            - lvgl.widget.show: lbl_bms_ok
+      - script.execute: ridisegna_grafico_bms
+
+lvgl:
+  pages:
+    - id: pagina_bms
+      bg_color: 0x0E1116
+      widgets:
+        - label:
+            x: 16
+            y: 14
+            text: "Batteria"
+            text_font: roboto_20
+            text_color: 0xE6E9EE
+        - label:
+            id: lbl_bms_ok
+            align: TOP_RIGHT
+            x: -16
+            y: 18
+            text: "Nessun errore"
+            text_font: roboto_16
+            text_color: 0x9AA4B2
+        - label:
+            id: lbl_bms_err
+            align: TOP_RIGHT
+            x: -16
+            y: 18
+            width: 300
+            text: ""
+            text_font: roboto_16
+            text_color: 0xF87171
+            long_mode: DOT
+            text_align: RIGHT
+            hidden: true
+        - obj:
+            x: 16
+            y: 48
+            width: 448
+            height: 90
+            styles: stile_card
+            scrollable: false
+            on_click:
+              - lvgl.page.show: pagina_bms_stato
+            widgets:
+                - label:
+                    align: TOP_LEFT
+                    text: "Stato di carica"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+                - label:
+                    align: TOP_RIGHT
+                    text: "\U000F09C2"
+                    text_font: mdi_24
+                    text_color: 0x9AA4B2
+                    y: -4
+                    x: 8
+                - bar:
+                    id: bar_soc
+                    clickable: false
+                    x: 0
+                    y: 22
+                    width: 418
+                    height: 12
+                    min_value: 0
+                    max_value: 100
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 6
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 6
+                - label:
+                    id: lbl_soc_val
+                    align: BOTTOM_LEFT
+                    text: "-- %"
+                    text_font: roboto_20
+                    text_color: 0xE6E9EE
+                - label:
+                    id: lbl_soc_ah
+                    align: BOTTOM_RIGHT
+                    text: "-- Ah"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+        - obj:
+            x: 16
+            y: 146
+            width: 448
+            height: 72
+            styles: stile_card
+            scrollable: false
+            widgets:
+                - label:
+                    x: 0
+                    y: 0
+                    text: "Tensione"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+                - label:
+                    id: lbl_bms_v
+                    x: 0
+                    y: 16
+                    text: "-- V"
+                    text_font: roboto_20
+                    text_color: 0xE6E9EE
+                - label:
+                    x: 150
+                    y: 0
+                    text: "Corrente"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+                - label:
+                    id: lbl_bms_a
+                    x: 150
+                    y: 16
+                    text: "-- A"
+                    text_font: roboto_20
+                    text_color: 0xE6E9EE
+                - label:
+                    x: 300
+                    y: 0
+                    text: "Temperatura"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+                - label:
+                    id: lbl_bms_t
+                    x: 300
+                    y: 16
+                    text: "-- °C"
+                    text_font: roboto_20
+                    text_color: 0xE6E9EE
+        - obj:
+            x: 16
+            y: 226
+            width: 448
+            height: 156
+            styles: stile_card
+            scrollable: false
+            widgets:
+                - obj:
+                    x: 0
+                    y: 6
+                    width: 18
+                    height: 4
+                    bg_color: 0x4ADE80
+                    radius: 2
+                    border_width: 0
+                    pad_all: 0
+                    scrollable: false
+                - label:
+                    id: lbl_leg_ch
+                    x: 24
+                    y: 0
+                    text: "Carica -- W"
+                    text_font: roboto_16
+                    text_color: 0xE6E9EE
+                - obj:
+                    x: 150
+                    y: 6
+                    width: 18
+                    height: 4
+                    bg_color: 0xFBBF24
+                    radius: 2
+                    border_width: 0
+                    pad_all: 0
+                    scrollable: false
+                - label:
+                    id: lbl_leg_dis
+                    x: 174
+                    y: 0
+                    text: "Scarica -- W"
+                    text_font: roboto_16
+                    text_color: 0xE6E9EE
+                - label:
+                    id: lbl_chart_max
+                    align: TOP_RIGHT
+                    text: "max -- W"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+                - bar:
+                    id: bc_0
+                    x: 0
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_0
+                    x: 8
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_1
+                    x: 17
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_1
+                    x: 25
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_2
+                    x: 34
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_2
+                    x: 42
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_3
+                    x: 51
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_3
+                    x: 59
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_4
+                    x: 68
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_4
+                    x: 76
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_5
+                    x: 85
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_5
+                    x: 93
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_6
+                    x: 102
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_6
+                    x: 110
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_7
+                    x: 119
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_7
+                    x: 127
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_8
+                    x: 136
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_8
+                    x: 144
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_9
+                    x: 153
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_9
+                    x: 161
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_10
+                    x: 170
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_10
+                    x: 178
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_11
+                    x: 187
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_11
+                    x: 195
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_12
+                    x: 204
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_12
+                    x: 212
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_13
+                    x: 221
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_13
+                    x: 229
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_14
+                    x: 238
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_14
+                    x: 246
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_15
+                    x: 255
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_15
+                    x: 263
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_16
+                    x: 272
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_16
+                    x: 280
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_17
+                    x: 289
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_17
+                    x: 297
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_18
+                    x: 306
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_18
+                    x: 314
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_19
+                    x: 323
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_19
+                    x: 331
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_20
+                    x: 340
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_20
+                    x: 348
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_21
+                    x: 357
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_21
+                    x: 365
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_22
+                    x: 374
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_22
+                    x: 382
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - bar:
+                    id: bc_23
+                    x: 391
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0x4ADE80
+                      radius: 2
+                - bar:
+                    id: bd_23
+                    x: 399
+                    y: 22
+                    width: 7
+                    height: 64
+                    min_value: 0
+                    max_value: 300
+                    value: 0
+                    bg_color: 0x2A313C
+                    radius: 2
+                    indicator:
+                      bg_color: 0xFBBF24
+                      radius: 2
+                - label:
+                    align: BOTTOM_LEFT
+                    text: "-12 h"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+                - label:
+                    align: BOTTOM_RIGHT
+                    text: "ora"
+                    text_font: roboto_16
+                    text_color: 0x9AA4B2
+    - id: pagina_bms_stato
+      bg_color: 0x0E1116
+      widgets:
+        - button:
+            x: 16
+            y: 8
+            width: 44
+            height: 40
+            styles: stile_nav
+            on_click:
+              - lvgl.page.show: pagina_bms
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "\U000F09C0"
+                  text_font: mdi_24
+                  text_color: 0xE6E9EE
+        - label:
+            x: 72
+            y: 14
+            text: "Stato BMS"
+            text_font: roboto_20
+            text_color: 0xE6E9EE
+        - obj:
+            x: 16
+            y: 56
+            width: 218
+            height: 84
+            styles: stile_card
+            pad_all: 8
+            scrollable: false
+            widgets:
+              - label:
+                  id: bs_ic_bal
+                  align: LEFT_MID
+                  x: 0
+                  text: "\U000F05D1"
+                  text_font: mdi_nav
+                  text_color: 0x6B7482
+              - label:
+                  align: TOP_LEFT
+                  x: 48
+                  y: 0
+                  width: 154
+                  text: "Bilanciamento"
+                  text_font: roboto_16
+                  text_color: 0x9AA4B2
+              - label:
+                  id: bs_val_bal
+                  align: BOTTOM_LEFT
+                  x: 48
+                  y: 0
+                  text: "--"
+                  text_font: roboto_20
+                  text_color: 0x9AA4B2
+        - obj:
+            x: 246
+            y: 56
+            width: 218
+            height: 84
+            styles: stile_card
+            pad_all: 8
+            scrollable: false
+            widgets:
+              - label:
+                  id: bs_ic_heat
+                  align: LEFT_MID
+                  x: 0
+                  text: "\U000F0438"
+                  text_font: mdi_nav
+                  text_color: 0x6B7482
+              - label:
+                  align: TOP_LEFT
+                  x: 48
+                  y: 0
+                  width: 154
+                  text: "Riscaldamento"
+                  text_font: roboto_16
+                  text_color: 0x9AA4B2
+              - label:
+                  id: bs_val_heat
+                  align: BOTTOM_LEFT
+                  x: 48
+                  y: 0
+                  text: "--"
+                  text_font: roboto_20
+                  text_color: 0x9AA4B2
+        - button:
+            x: 16
+            y: 148
+            width: 218
+            height: 84
+            styles: stile_nav
+            on_click:
+              - espnow.send:
+                  address: "${bms_mac}"
+                  data: [50, 3]
+            widgets:
+              - label:
+                  id: bs_ic_chg
+                  align: LEFT_MID
+                  x: 10
+                  text: "\U000F1270"
+                  text_font: mdi_nav
+                  text_color: 0x6B7482
+              - label:
+                  align: TOP_LEFT
+                  x: 58
+                  y: 6
+                  width: 152
+                  text: "Charging"
+                  text_font: roboto_16
+                  text_color: 0x9AA4B2
+              - label:
+                  id: bs_val_chg
+                  align: BOTTOM_LEFT
+                  x: 58
+                  y: -6
+                  text: "--"
+                  text_font: roboto_20
+                  text_color: 0x9AA4B2
+        - button:
+            x: 246
+            y: 148
+            width: 218
+            height: 84
+            styles: stile_nav
+            on_click:
+              - espnow.send:
+                  address: "${bms_mac}"
+                  data: [50, 4]
+            widgets:
+              - label:
+                  id: bs_ic_dis
+                  align: LEFT_MID
+                  x: 10
+                  text: "\U000F1271"
+                  text_font: mdi_nav
+                  text_color: 0x6B7482
+              - label:
+                  align: TOP_LEFT
+                  x: 58
+                  y: 6
+                  width: 152
+                  text: "Discharging"
+                  text_font: roboto_16
+                  text_color: 0x9AA4B2
+              - label:
+                  id: bs_val_dis
+                  align: BOTTOM_LEFT
+                  x: 58
+                  y: -6
+                  text: "--"
+                  text_font: roboto_20
+                  text_color: 0x9AA4B2
+        - obj:
+            x: 16
+            y: 240
+            width: 218
+            height: 92
+            styles: stile_card
+            pad_all: 8
+            scrollable: false
+            widgets:
+              - label:
+                  id: bs_ic_tchg
+                  align: LEFT_MID
+                  x: 0
+                  text: "\U000F0151"
+                  text_font: mdi_nav
+                  text_color: 0x6B7482
+              - label:
+                  align: TOP_LEFT
+                  x: 48
+                  y: 0
+                  width: 154
+                  text: "Remaining charging time"
+                  text_font: roboto_16
+                  text_color: 0x9AA4B2
+              - label:
+                  id: bs_val_tchg
+                  align: BOTTOM_LEFT
+                  x: 48
+                  y: 0
+                  text: "--"
+                  text_font: roboto_20
+                  text_color: 0x9AA4B2
+        - obj:
+            x: 246
+            y: 240
+            width: 218
+            height: 92
+            styles: stile_card
+            pad_all: 8
+            scrollable: false
+            widgets:
+              - label:
+                  id: bs_ic_tdis
+                  align: LEFT_MID
+                  x: 0
+                  text: "\U000F0155"
+                  text_font: mdi_nav
+                  text_color: 0x6B7482
+              - label:
+                  align: TOP_LEFT
+                  x: 48
+                  y: 0
+                  width: 154
+                  text: "Remaining discharging time"
+                  text_font: roboto_16
+                  text_color: 0x9AA4B2
+              - label:
+                  id: bs_val_tdis
+                  align: BOTTOM_LEFT
+                  x: 48
+                  y: 0
+                  text: "--"
+                  text_font: roboto_20
+                  text_color: 0x9AA4B2
+        - button:
+            x: 16
+            y: 340
+            width: 448
+            height: 60
+            styles: stile_nav
+            on_click:
+              - button.press: bms_clear_alarm_btn
+            widgets:
+              - label:
+                  align: CENTER
+                  x: -64
+                  text: "\U000F110C"
+                  text_font: mdi_nav
+                  text_color: 0xF87171
+              - label:
+                  align: CENTER
+                  x: 28
+                  text: "Clear alarm"
+                  text_font: roboto_20
+                  text_color: 0xE6E9EE
