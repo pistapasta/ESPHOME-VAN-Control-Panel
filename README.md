@@ -203,11 +203,7 @@ Il layout panoramico è una predisposizione software. Per una scheda 800×480 se
 - Il web server usa autenticazione Digest con utente `admin`; modificare la password di esempio.
 - Le comunicazioni ESP-NOW e i comandi dei nodi devono essere valutati nel contesto della propria installazione: non assumere che la presenza del Wi-Fi/API equivalga a una protezione end-to-end di ogni comando.
 
-
 ## Licenza
+
 Questo progetto è rilasciato sotto licenza [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).
 È libero per uso personale, studio e modifiche hobbistiche; qualsiasi uso commerciale o vendita richiede un accordo separato.
-
-## Licenza
-
-Non è specificata una licenza in questo repository. Se il progetto viene pubblicato su GitHub, aggiungere un file `LICENSE` con la licenza scelta e verificare i termini di redistribuzione degli asset inclusi, in particolare del font Material Design Icons.
