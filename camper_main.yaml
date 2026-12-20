@@ -7,12 +7,12 @@
 # =====================================================================
 
 substitutions:
-  netname: "mc-camper"          # nome di rete (mDNS): http://${netname}.local
+  netname: "mycamper"          # nome di rete (mDNS): http://${netname}.local
   vevor_mac: "00:00:00:00:00:00"   # MAC dell'ESP32 Vevor (bt-vevor-ble)
-  renogy_mac: "5C:01:3B:BF:D7:08" #MAC dell'ESP32 Renogy (renogy-dcc-mppt-charger)
-  bms_mac: "30:76:F5:05:48:E4" #MAC dell'ESP32 BMS (jbd-bms-ble)
-  shelly1_host: 192.168.8.103 #IP del primo shelly-plus-uni (sostituibile con indirizzo IP)
-  shelly2_host: 192.168.8.103 #IP del secondo shelly-plus-uni (sostituibile con indirizzo IP)
+  renogy_mac: "00:00:00:00:00:00" #MAC dell'ESP32 Renogy (renogy-dcc-mppt-charger)
+  bms_mac: "00:00:00:00:00:00" #MAC dell'ESP32 BMS (jbd-bms-ble)
+  shelly1_host: 192.168.1.102 #IP del primo shelly-plus-uni (sostituibile con indirizzo IP)
+  shelly2_host: 192.168.1.103 #IP del secondo shelly-plus-uni (sostituibile con indirizzo IP)
 
   # --- Layout della navigazione (vedi interface/navbar.yaml) ---------------
   # nav_layout: "auto" = scelto dalla risoluzione reale del display
@@ -27,7 +27,7 @@ esphome:
   friendly_name: ESP32-LCD4-V4
   comment: Display Waveshare ESP32-S3 LCD Touch 4 V4
   project:
-    version: "2026-12-12_vevor"
+    version: "2026-12-20"
     name: pistapasta.ESP-display-camper
 
 esp32:
@@ -58,7 +58,7 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
   ap:
-    ssid: MCCamper-LCD
+    ssid: MyCamper-LCD
     password: !secret ota_password
 
 captive_portal:
