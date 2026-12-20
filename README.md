@@ -25,25 +25,25 @@ La pagina **Truma** è predisposta ma vuota. Il display adatta da solo la barra 
 
 | Home | Batteria | Vevor |
 |---|---|---|
-| ![Home 480x480](docs/images/home_480x480.png) 
-| ![Batteria 480x480](docs/images/batteria_480x480.png) 
+| ![Home 480x480](docs/images/home_480x480.png) |
+| ![Batteria 480x480](docs/images/batteria_480x480.png) |
 | ![Vevor 480x480](docs/images/vevor_480x480.png) |
 
 **Display 800×480** (pulsanti ai lati, grafica centrale invariata)
 | Home | Batteria | Vevor |
 |---|---|---|
-![Home 800x480](docs/images/home_800x480.png)
-![Batteria 800x480](docs/images/batteria_800x480.png)
+![Home 800x480](docs/images/home_800x480.png) |
+![Batteria 800x480](docs/images/batteria_800x480.png) |
 ![Vevor 800x480](docs/images/vevor_800x480.png) |
 
 **pagina web** (autoadattivo) *immagini reali.  
 
-![Home web](docs/images/home_web.png)
-![Batteria web](docs/images/batteria_web.png)
-![batteria_dettagli web](docs/images/batteria_dettagli_web.png)
-![Vevor web](docs/images/vevor_web.png)
-![Output web](docs/images/Output_web.png)
-![dettagli web](docs/images/dettagli_web.png)
+![Home web](docs/images/home_web.png) |
+![Batteria web](docs/images/batteria_web.png) |
+![batteria_dettagli web](docs/images/batteria_dettagli_web.png) |
+![Vevor web](docs/images/vevor_web.png) |
+![Output web](docs/images/Output_web.png) |
+![dettagli web](docs/images/dettagli_web.png) |
 
 ## Struttura
 
