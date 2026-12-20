@@ -1,4 +1,11 @@
-# Shunt INA226 (consumi camper, dati via ESP-NOW): sensori, decodifica e card Home "Consumi".
+# Shunt INA226 (consumi camper, dati via ESP-NOW): sensori, stato del collegamento,
+# decodifica e card Home "Consumi".
+globals:
+  # millis() dell'ultimo pacchetto INA226 ricevuto (0 = mai)
+  - id: shunt_last_ms
+    type: uint32_t
+    initial_value: '0'
+
 sensor:
   - platform: template
     name: Shunt_Volt
@@ -6,23 +13,36 @@ sensor:
     device_class: voltage
     unit_of_measurement: "V"
     accuracy_decimals: 2
+    state_class: measurement
   - platform: template
     name: Shunt_Amps
     id: rx_ina_current
     device_class: current
     unit_of_measurement: "A"
     accuracy_decimals: 2
+    state_class: measurement
   - platform: template
     name: Shunt_Power
     id: rx_ina_power
     device_class: power
     unit_of_measurement: "W"
     accuracy_decimals: 1
+    state_class: measurement
   - platform: template
     name: Shunt_Difference
     id: rx_ina_shunt_voltage
+    device_class: voltage
     unit_of_measurement: "mV"
     accuracy_decimals: 2
+    state_class: measurement
+
+binary_sensor:
+  # Collegamento ESP-NOW col nodo INA226: vero se arrivano pacchetti entro espnow_timeout_s
+  - platform: template
+    name: Shunt_Link
+    id: shunt_link
+    device_class: connectivity
+    entity_category: diagnostic
 
 script:
   # Decodifica pacchetti INA226 (float ID 21-24)
@@ -37,6 +57,7 @@ script:
           size_t size = payload.size();
           uint8_t sid = data[0];
           if (size != 5) return;  // float = 1 + 4 byte
+          id(shunt_last_ms) = millis();
           float v;
           memcpy(&v, data + 1, 4);
 
@@ -84,15 +105,37 @@ lvgl:
                     text_color: 0x9AA4B2
 
 interval:
+  # Controllo del collegamento: dopo espnow_timeout_s senza pacchetti i sensori diventano "non disponibili"
+  - interval: 5s
+    then:
+      - lambda: |-
+          bool online = id(shunt_last_ms) != 0 && (millis() - id(shunt_last_ms)) < ${espnow_timeout_s} * 1000UL;
+          static bool primo = true;
+          static bool era_online = false;
+          if (primo || online != era_online) {
+            bool caduto = !primo && era_online && !online;
+            primo = false;
+            era_online = online;
+            id(shunt_link).publish_state(online);
+            if (caduto) {
+              ESP_LOGW("shunt", "Nodo INA226 non raggiungibile: sensori non disponibili");
+              id(rx_ina_bus_voltage).publish_state(NAN);
+              id(rx_ina_current).publish_state(NAN);
+              id(rx_ina_power).publish_state(NAN);
+              id(rx_ina_shunt_voltage).publish_state(NAN);
+            }
+          }
   - interval: 10s
     then:
       - lvgl.label.update:
           id: lbl_ina_val
-          text:
-            format: "%.0f W"
-            args: ['id(rx_ina_power).state']
+          text: !lambda |-
+            float v = id(rx_ina_power).state;
+            if (std::isnan(v)) return std::string("-- W");
+            char b[24]; snprintf(b, sizeof(b), "%.0f W", v); return std::string(b);
       - lvgl.label.update:
           id: lbl_ina_sub
-          text:
-            format: "%.1f V / %.2f A"
-            args: ['id(rx_ina_bus_voltage).state', 'id(rx_ina_current).state']
+          text: !lambda |-
+            float v = id(rx_ina_bus_voltage).state, a = id(rx_ina_current).state;
+            if (std::isnan(v) || std::isnan(a)) return std::string("-- V / -- A");
+            char b[32]; snprintf(b, sizeof(b), "%.1f V / %.2f A", v, a); return std::string(b);

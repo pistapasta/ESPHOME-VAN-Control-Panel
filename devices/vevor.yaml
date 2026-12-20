@@ -19,6 +19,14 @@ globals:
     type: uint8_t
     initial_value: '255'
 
+# Stato testuale per Home Assistant: stessa logica dei chip del display
+# (acceso = stato del riscaldatore; spento = Ready; raffreddamento = Shut down).
+text_sensor:
+  - platform: template
+    name: Vevor_Status
+    id: vv_status
+    icon: "mdi:fire"
+
 sensor:
   - platform: template
     name: Vevor_Room_Temp
@@ -26,30 +34,53 @@ sensor:
     device_class: temperature
     unit_of_measurement: "°C"
     accuracy_decimals: 1
+    state_class: measurement
   - platform: template
     name: Vevor_Shell_Temp
     id: vv_shell
     device_class: temperature
     unit_of_measurement: "°C"
     accuracy_decimals: 0
+    state_class: measurement
+  # Valore grezzo: temperatura in automatico, livello 1-6 in manuale (vedi Vevor_Target_Temp / Vevor_Fan_Level)
   - platform: template
     name: Vevor_Goal
     id: vv_goal_sens
     accuracy_decimals: 0
+    state_class: measurement
+  # Temperatura richiesta: valorizzata solo in modo automatico
+  - platform: template
+    name: Vevor_Target_Temp
+    id: vv_target
+    device_class: temperature
+    unit_of_measurement: "°C"
+    accuracy_decimals: 0
+    state_class: measurement
+  # Livello ventola 1-6: valorizzato solo in modo manuale
+  - platform: template
+    name: Vevor_Fan_Level
+    id: vv_fanlvl
+    icon: "mdi:fan"
+    accuracy_decimals: 0
+    state_class: measurement
   - platform: template
     name: Vevor_Voltage
     id: vv_volt
     device_class: voltage
     unit_of_measurement: "V"
     accuracy_decimals: 1
+    state_class: measurement
+  # Codici grezzi (usare Vevor_Status per il testo)
   - platform: template
     name: Vevor_Power
     id: vv_power_sens
     accuracy_decimals: 0
+    entity_category: diagnostic
   - platform: template
     name: Vevor_State
     id: vv_state_sens
     accuracy_decimals: 0
+    entity_category: diagnostic
 
 binary_sensor:
   - platform: template
@@ -124,6 +155,112 @@ button:
           address: "${vevor_mac}"
           data: [70, 8]
 
+# Interruttori idempotenti (ON/OFF veri) al posto dei toggle "ciechi": il comando ESP-NOW parte SOLO
+# se lo stato reale e' diverso da quello richiesto, il Vevor e' raggiungibile e il BLE e' connesso.
+# Lo stato arriva dal pacchetto 60 (nessuna conferma di consegna: la UI si aggiorna al pacchetto
+# successivo). I pulsanti Vevor_* restano invariati (usati da display e webapp).
+switch:
+  - platform: template
+    name: Vevor_Switch_Power
+    id: vv_sw_power
+    icon: "mdi:power"
+    restore_mode: DISABLED
+    turn_on_action:
+      - if:
+          condition:
+            lambda: 'return id(vv_link).state && id(vv_ble).has_state() && id(vv_ble).state && id(vv_power) == 0;'
+          then:
+            - espnow.send:
+                address: "${vevor_mac}"
+                data: [70, 1]
+          else:
+            - logger.log: "Vevor accensione: ON ignorato (gia' attivo, non raggiungibile o BLE assente)"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: 'return id(vv_link).state && id(vv_ble).has_state() && id(vv_ble).state && id(vv_power) == 1;'
+          then:
+            - espnow.send:
+                address: "${vevor_mac}"
+                data: [70, 1]
+          else:
+            - logger.log: "Vevor accensione: OFF ignorato (gia' spento, non raggiungibile o BLE assente)"
+  - platform: template
+    name: Vevor_Switch_Fan
+    id: vv_sw_fan
+    icon: "mdi:fan"
+    restore_mode: DISABLED
+    turn_on_action:
+      - if:
+          condition:
+            lambda: 'return id(vv_link).state && id(vv_ble).has_state() && id(vv_ble).state && id(vv_fan_sw).has_state() && !id(vv_fan_sw).state;'
+          then:
+            - espnow.send:
+                address: "${vevor_mac}"
+                data: [70, 2]
+          else:
+            - logger.log: "Vevor ventola: ON ignorato (gia' attivo, non raggiungibile o BLE assente)"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: 'return id(vv_link).state && id(vv_ble).has_state() && id(vv_ble).state && id(vv_fan_sw).has_state() && id(vv_fan_sw).state;'
+          then:
+            - espnow.send:
+                address: "${vevor_mac}"
+                data: [70, 2]
+          else:
+            - logger.log: "Vevor ventola: OFF ignorato (gia' spento, non raggiungibile o BLE assente)"
+  - platform: template
+    name: Vevor_Switch_Altitude
+    id: vv_sw_alt
+    icon: "mdi:image-filter-hdr"
+    restore_mode: DISABLED
+    turn_on_action:
+      - if:
+          condition:
+            lambda: 'return id(vv_link).state && id(vv_ble).has_state() && id(vv_ble).state && id(vv_alt).has_state() && !id(vv_alt).state;'
+          then:
+            - espnow.send:
+                address: "${vevor_mac}"
+                data: [70, 3]
+          else:
+            - logger.log: "Vevor altitudine: ON ignorato (gia' attivo, non raggiungibile o BLE assente)"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: 'return id(vv_link).state && id(vv_ble).has_state() && id(vv_ble).state && id(vv_alt).has_state() && id(vv_alt).state;'
+          then:
+            - espnow.send:
+                address: "${vevor_mac}"
+                data: [70, 3]
+          else:
+            - logger.log: "Vevor altitudine: OFF ignorato (gia' spento, non raggiungibile o BLE assente)"
+  - platform: template
+    name: Vevor_Switch_Auto
+    id: vv_sw_auto
+    icon: "mdi:thermostat-auto"
+    restore_mode: DISABLED
+    turn_on_action:
+      - if:
+          condition:
+            lambda: 'return id(vv_link).state && id(vv_ble).has_state() && id(vv_ble).state && id(vv_auto).has_state() && !id(vv_auto).state;'
+          then:
+            - espnow.send:
+                address: "${vevor_mac}"
+                data: [70, 4]
+          else:
+            - logger.log: "Vevor modo automatico: ON ignorato (gia' attivo, non raggiungibile o BLE assente)"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: 'return id(vv_link).state && id(vv_ble).has_state() && id(vv_ble).state && id(vv_auto).has_state() && id(vv_auto).state;'
+          then:
+            - espnow.send:
+                address: "${vevor_mac}"
+                data: [70, 4]
+          else:
+            - logger.log: "Vevor modo automatico: OFF ignorato (gia' spento, non raggiungibile o BLE assente)"
+
 script:
   # Pagina Vevor: ridisegna chip di stato, numeri e pulsanti dall'ultimo pacchetto ESP-NOW.
   # Eseguito a ogni pacchetto e ogni 3 s (per accorgersi che il Vevor non risponde piu').
@@ -155,6 +292,34 @@ script:
             lv_obj_set_style_border_width(chip[i], a ? 2 : 1, 0);
             lv_obj_set_style_bg_color(chip[i], lv_color_hex(a ? 0x242B36 : 0x1A1F27), 0);
             lv_obj_set_style_text_color(chip_l[i], lv_color_hex(a ? 0xE6E9EE : 0x6B7482), 0);
+          }
+
+          // Home Assistant: stato testuale (stessa logica dei chip) e, se il Vevor non risponde piu',
+          // sensori "non disponibili" invece dell'ultimo valore ricevuto
+          static const char *nomi_stato[6] = {"Ready", "Warm-up", "Self-test", "Ignition", "Heating", "Shut down"};
+          std::string st_ha;
+          if (active >= 0) st_ha = nomi_stato[active];
+          else if (!online) st_ha = "Non raggiungibile";
+          else if (!ble) st_ha = "BLE non connesso";
+          else st_ha = "n/d";
+          static std::string st_prec;
+          if (!id(vv_status).has_state() || st_ha != st_prec) {
+            st_prec = st_ha;
+            id(vv_status).publish_state(st_ha);
+          }
+          if (!online) {
+            sensor::Sensor *sv[] = {id(vv_room), id(vv_shell), id(vv_goal_sens), id(vv_target), id(vv_fanlvl),
+                                    id(vv_volt), id(vv_power_sens), id(vv_state_sens)};
+            for (auto *x : sv) if (!x->has_state() || !std::isnan(x->state)) x->publish_state(NAN);
+            if (id(vv_heating).has_state()) id(vv_heating).invalidate_state();
+            if (id(vv_auto).has_state()) id(vv_auto).invalidate_state();
+            if (id(vv_ble).has_state()) id(vv_ble).invalidate_state();
+            if (id(vv_fan_sw).has_state()) id(vv_fan_sw).invalidate_state();
+            if (id(vv_alt).has_state()) id(vv_alt).invalidate_state();
+            id(vv_sw_power).publish_state(false);
+            id(vv_sw_fan).publish_state(false);
+            id(vv_sw_alt).publish_state(false);
+            id(vv_sw_auto).publish_state(false);
           }
 
           // Riga di stato
@@ -232,23 +397,41 @@ script:
           if (sid == 60) {   // Vevor riscaldatore
             if (size != 10) return;
             uint8_t fl = data[1];
+            bool ble = (fl & 0x01) != 0;
+            bool automode = (fl & 0x02) != 0;
+            uint8_t goal = data[4];
             int16_t room = (int16_t)(data[5] | (data[6] << 8));
             int16_t volt = (int16_t)(data[8] | (data[9] << 8));
             id(vv_flags) = fl;
             id(vv_power) = data[2];
             id(vv_state) = data[3];
-            id(vv_goal) = data[4];
-            id(vv_room).publish_state(room == 0x7FFF ? NAN : room / 10.0f);
-            id(vv_shell).publish_state(data[7] == 255 ? NAN : (float) data[7]);
-            id(vv_goal_sens).publish_state(data[4] == 255 ? NAN : (float) data[4]);
-            id(vv_volt).publish_state(volt == 0x7FFF ? NAN : volt / 10.0f);
+            id(vv_goal) = goal;
+            // Senza BLE verso il riscaldatore le misure non sono valide: "non disponibile" (come "--" sul display)
+            id(vv_room).publish_state((!ble || room == 0x7FFF) ? NAN : room / 10.0f);
+            id(vv_shell).publish_state((!ble || data[7] == 255) ? NAN : (float) data[7]);
+            id(vv_goal_sens).publish_state((!ble || goal == 255) ? NAN : (float) goal);
+            id(vv_target).publish_state((ble && automode && goal != 255) ? (float) goal : NAN);
+            id(vv_fanlvl).publish_state((ble && !automode && goal != 255) ? (float) goal : NAN);
+            id(vv_volt).publish_state((!ble || volt == 0x7FFF) ? NAN : volt / 10.0f);
             id(vv_heating).publish_state(data[2] == 1);
-            id(vv_auto).publish_state((fl & 0x02) != 0);
-            id(vv_ble).publish_state((fl & 0x01) != 0);
+            id(vv_auto).publish_state(automode);
+            id(vv_ble).publish_state(ble);
             id(vv_power_sens).publish_state(data[2]);
             id(vv_state_sens).publish_state(data[3]);
             id(vv_fan_sw).publish_state((fl & 0x04) != 0);
             id(vv_alt).publish_state((fl & 0x08) != 0);
+            // Interruttori: stato reale solo con il BLE connesso, altrimenti OFF
+            if (ble) {
+              id(vv_sw_power).publish_state(data[2] == 1);
+              id(vv_sw_fan).publish_state((fl & 0x04) != 0);
+              id(vv_sw_alt).publish_state((fl & 0x08) != 0);
+              id(vv_sw_auto).publish_state(automode);
+            } else {
+              id(vv_sw_power).publish_state(false);
+              id(vv_sw_fan).publish_state(false);
+              id(vv_sw_alt).publish_state(false);
+              id(vv_sw_auto).publish_state(false);
+            }
             id(vv_last_ms) = millis();
             id(vv_aggiorna).execute();
             return;

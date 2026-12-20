@@ -1,17 +1,36 @@
-# Sensore DHT22 (temperatura/umidita' interna, dati via ESP-NOW): sensori, decodifica e card Home "Interno".
+# Sensore DHT22 (temperatura/umidita' interna, dati via ESP-NOW): sensori, stato del collegamento,
+# decodifica e card Home "Interno".
+globals:
+  # millis() dell'ultimo pacchetto DHT22 ricevuto (0 = mai)
+  - id: dht_last_ms
+    type: uint32_t
+    initial_value: '0'
+
 sensor:
   - platform: template
     name: DHT_Humidity
     id: rx_dht_humidity
     icon: "mdi:water-percent"
+    device_class: humidity
     unit_of_measurement: "%"
     accuracy_decimals: 1
+    state_class: measurement
   - platform: template
     name: DHT_Temperature
     id: rx_dht_temperature
     icon: "mdi:temperature-celsius"
+    device_class: temperature
     unit_of_measurement: "°C"
     accuracy_decimals: 1
+    state_class: measurement
+
+binary_sensor:
+  # Collegamento ESP-NOW col nodo DHT22: vero se arrivano pacchetti entro espnow_timeout_s
+  - platform: template
+    name: DHT_Link
+    id: dht_link
+    device_class: connectivity
+    entity_category: diagnostic
 
 script:
   # Decodifica pacchetti DHT22 (float ID 19-20)
@@ -26,6 +45,7 @@ script:
           size_t size = payload.size();
           uint8_t sid = data[0];
           if (size != 5) return;  // float = 1 + 4 byte
+          id(dht_last_ms) = millis();
           float v;
           memcpy(&v, data + 1, 4);
 
@@ -71,15 +91,35 @@ lvgl:
                     text_color: 0x9AA4B2
 
 interval:
+  # Controllo del collegamento: dopo espnow_timeout_s senza pacchetti i sensori diventano "non disponibili"
+  - interval: 5s
+    then:
+      - lambda: |-
+          bool online = id(dht_last_ms) != 0 && (millis() - id(dht_last_ms)) < ${espnow_timeout_s} * 1000UL;
+          static bool primo = true;
+          static bool era_online = false;
+          if (primo || online != era_online) {
+            bool caduto = !primo && era_online && !online;
+            primo = false;
+            era_online = online;
+            id(dht_link).publish_state(online);
+            if (caduto) {
+              ESP_LOGW("dht", "Nodo DHT22 non raggiungibile: sensori non disponibili");
+              id(rx_dht_humidity).publish_state(NAN);
+              id(rx_dht_temperature).publish_state(NAN);
+            }
+          }
   - interval: 10s
     then:
       - lvgl.label.update:
           id: lbl_temp_val
-          text:
-            format: "%.1f °C"
-            args: ['id(rx_dht_temperature).state']
+          text: !lambda |-
+            float v = id(rx_dht_temperature).state;
+            if (std::isnan(v)) return std::string("-- °C");
+            char b[24]; snprintf(b, sizeof(b), "%.1f °C", v); return std::string(b);
       - lvgl.label.update:
           id: lbl_temp_sub
-          text:
-            format: "Umidità %.0f %%"
-            args: ['id(rx_dht_humidity).state']
+          text: !lambda |-
+            float v = id(rx_dht_humidity).state;
+            if (std::isnan(v)) return std::string("Umidità -- %");
+            char b[32]; snprintf(b, sizeof(b), "Umidità %.0f %%", v); return std::string(b);

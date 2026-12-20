@@ -1,5 +1,12 @@
 # Regolatore/caricabatterie Renogy DCC MPPT (dati via ESP-NOW):
-# sensori, decodifica pacchetti, card della Home (Carica / Fotovoltaico) e aggiornamento etichette.
+# sensori, stato del collegamento, decodifica pacchetti, card della Home (Carica / Fotovoltaico)
+# e aggiornamento etichette.
+globals:
+  # millis() dell'ultimo pacchetto Renogy ricevuto (0 = mai)
+  - id: dcc_last_ms
+    type: uint32_t
+    initial_value: '0'
+
 text_sensor:
   - platform: template
     name: DCC_Status
@@ -12,112 +19,136 @@ sensor:
     device_class: "battery"
     unit_of_measurement: "%"
     accuracy_decimals: 0
+    state_class: measurement
   - platform: template
     name: DCC_BS_Volt
     id: rx_battery_voltage
-    device_class: voltage
+    device_class: "voltage"
     unit_of_measurement: "V"
     accuracy_decimals: 1
+    state_class: measurement
   - platform: template
     name: DCC_BS_Amps
     id: rx_battery_current
     device_class: "current"
     unit_of_measurement: "A"
     accuracy_decimals: 2
+    state_class: measurement
   - platform: template
     name: DCC_BS_Temp
     id: rx_battery_temperature
     device_class: "temperature"
     unit_of_measurement: "°C"
     accuracy_decimals: 1
+    state_class: measurement
   - platform: template
     name: DCC_Temp
     id: rx_controller_temperature
     device_class: "temperature"
     unit_of_measurement: "°C"
     accuracy_decimals: 1
+    state_class: measurement
   - platform: template
     name: DCC_BM_Volt
     id: rx_load_voltage
-    device_class: voltage
+    device_class: "voltage"
     unit_of_measurement: "V"
     accuracy_decimals: 1
+    state_class: measurement
   - platform: template
     name: DCC_BM_Amps
     id: rx_load_current
-    device_class: current
+    device_class: "current"
     unit_of_measurement: "A"
     accuracy_decimals: 2
+    state_class: measurement
   - platform: template
     name: DCC_BM_Power
     id: rx_load_power
     device_class: "power"
     unit_of_measurement: "W"
     accuracy_decimals: 0
+    state_class: measurement
   - platform: template
     name: DCC_FV_Volt
     id: rx_pv_voltage
-    device_class: voltage
+    device_class: "voltage"
     unit_of_measurement: "V"
     accuracy_decimals: 1
+    state_class: measurement
   - platform: template
     name: DCC_FV_Amps
     id: rx_pv_current
-    device_class: current
+    device_class: "current"
     unit_of_measurement: "A"
     accuracy_decimals: 2
+    state_class: measurement
   - platform: template
     name: DCC_FV_Power
     id: rx_pv_power
     device_class: "power"
     unit_of_measurement: "W"
     accuracy_decimals: 0
+    state_class: measurement
   - platform: template
     name: DCC_Today_Max_Charging_W
     id: rx_max_charging_power_today
     device_class: "power"
     unit_of_measurement: "W"
     accuracy_decimals: 0
+    state_class: measurement
   - platform: template
     name: DCC_Today_Max_Discharging_W
     id: rx_max_discharging_power_today
     device_class: "power"
     unit_of_measurement: "W"
     accuracy_decimals: 0
+    state_class: measurement
   - platform: template
     name: DCC_Today_Charging_Ah
     id: rx_charging_amp_hours_today
     unit_of_measurement: "Ah"
     accuracy_decimals: 0
+    state_class: total_increasing
   - platform: template
     name: DCC_Today_Discharging_Ah
     id: rx_discharging_amp_hours_today
     unit_of_measurement: "Ah"
     accuracy_decimals: 0
+    state_class: total_increasing
   - platform: template
     name: DCC_Today_Power_Generation_Wh
     id: rx_power_generation_today
     device_class: "energy"
     unit_of_measurement: "Wh"
     accuracy_decimals: 0
+    state_class: total_increasing
   - platform: template
     name: DCC_Today_Power_Consumption_Wh
     id: rx_power_consumption_today
     device_class: "energy"
     unit_of_measurement: "Wh"
     accuracy_decimals: 0
+    state_class: total_increasing
   - platform: template
     name: DCC_Total_Power_Generation_kWh
     id: rx_power_generation_total
     device_class: "energy"
     unit_of_measurement: "kWh"
     accuracy_decimals: 1
+    state_class: total_increasing
 
 binary_sensor:
   - platform: template
     name: DCC_BLE_Online
     id: rx_ble_presence
     device_class: connectivity
+  # Collegamento ESP-NOW col nodo Renogy: vero se arrivano pacchetti entro espnow_timeout_s
+  - platform: template
+    name: DCC_Link
+    id: dcc_link
+    device_class: connectivity
+    entity_category: diagnostic
 
 script:
   # Decodifica pacchetti Renogy: testo (ID 0), presenza BLE (ID 30), float ID 1-18
@@ -131,6 +162,7 @@ script:
           const uint8_t *data = payload.data();
           size_t size = payload.size();
           uint8_t sid = data[0];
+          id(dcc_last_ms) = millis();
           if (sid == 0) {  // testo
             id(rx_charging_status).publish_state(std::string((const char *) data + 1, size - 1));
             return;
@@ -231,25 +263,70 @@ lvgl:
                     text_color: 0x9AA4B2
 
 interval:
+  # Controllo del collegamento col nodo Renogy. Se i pacchetti mancano da piu' di espnow_timeout_s
+  # i sensori passano a "non disponibile" (NaN) invece di mostrare l'ultimo valore ricevuto.
+  - interval: 5s
+    then:
+      - lambda: |-
+          bool online = id(dcc_last_ms) != 0 && (millis() - id(dcc_last_ms)) < ${espnow_timeout_s} * 1000UL;
+          static bool primo = true;
+          static bool era_online = false;
+          if (primo || online != era_online) {
+            bool caduto = !primo && era_online && !online;
+            primo = false;
+            era_online = online;
+            id(dcc_link).publish_state(online);
+            if (caduto) {
+              ESP_LOGW("dcc", "Nodo Renogy non raggiungibile: sensori non disponibili");
+              id(rx_ble_presence).publish_state(false);
+              id(rx_charging_status).publish_state("n/d");
+              sensor::Sensor *s[] = {
+                id(rx_battery_percentage),
+                id(rx_battery_voltage),
+                id(rx_battery_current),
+                id(rx_battery_temperature),
+                id(rx_controller_temperature),
+                id(rx_load_voltage),
+                id(rx_load_current),
+                id(rx_load_power),
+                id(rx_pv_voltage),
+                id(rx_pv_current),
+                id(rx_pv_power),
+                id(rx_max_charging_power_today),
+                id(rx_max_discharging_power_today),
+                id(rx_charging_amp_hours_today),
+                id(rx_discharging_amp_hours_today),
+                id(rx_power_generation_today),
+                id(rx_power_consumption_today),
+                id(rx_power_generation_total)
+              };
+              for (auto *x : s) x->publish_state(NAN);
+            }
+          }
+
   - interval: 10s
     then:
       - lvgl.label.update:
           id: lbl_pv_val
-          text:
-            format: "%.0f W"
-            args: ['id(rx_pv_power).state']
+          text: !lambda |-
+            float v = id(rx_pv_power).state;
+            if (std::isnan(v)) return std::string("-- W");
+            char b[24]; snprintf(b, sizeof(b), "%.0f W", v); return std::string(b);
       - lvgl.label.update:
           id: lbl_pv_sub
-          text:
-            format: "%.1f V / %.1f A"
-            args: ['id(rx_pv_voltage).state', 'id(rx_pv_current).state']
+          text: !lambda |-
+            float v = id(rx_pv_voltage).state, a = id(rx_pv_current).state;
+            if (std::isnan(v) || std::isnan(a)) return std::string("-- V / -- A");
+            char b[32]; snprintf(b, sizeof(b), "%.1f V / %.1f A", v, a); return std::string(b);
       - lvgl.label.update:
           id: lbl_load_val
-          text:
-            format: "%.0f W"
-            args: ['id(rx_load_power).state']
+          text: !lambda |-
+            float v = id(rx_load_power).state;
+            if (std::isnan(v)) return std::string("-- W");
+            char b[24]; snprintf(b, sizeof(b), "%.0f W", v); return std::string(b);
       - lvgl.label.update:
           id: lbl_load_sub
-          text:
-            format: "%.1f V / %.1f A"
-            args: ['id(rx_load_voltage).state', 'id(rx_load_current).state']
+          text: !lambda |-
+            float v = id(rx_load_voltage).state, a = id(rx_load_current).state;
+            if (std::isnan(v) || std::isnan(a)) return std::string("-- V / -- A");
+            char b[32]; snprintf(b, sizeof(b), "%.1f V / %.1f A", v, a); return std::string(b);

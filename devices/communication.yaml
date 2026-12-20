@@ -1,5 +1,5 @@
-# Servizi di comunicazione condivisi: ESP-NOW (ricezione e smistamento pacchetti),
-# SNTP (data/ora) e IP Wi-Fi. La decodifica di ogni pacchetto e' nel modulo del
+# Servizi di comunicazione condivisi: ESP-NOW (ricezione, filtro del mittente e smistamento
+# pacchetti), SNTP (data/ora) e IP Wi-Fi. La decodifica di ogni pacchetto e' nel modulo del
 # dispositivo proprietario.
 espnow:
   id: my_espnow
@@ -8,13 +8,16 @@ espnow:
     - "${bms_mac}"   # MAC jbd-bms-ble
     - "${renogy_mac}"   # MAC RENOGY DCC-MPTT Charger
     - "${vevor_mac}"        # MAC Vevor (bt-vevor-ble)
-  # Pacchetti dal trasmettitore noto -> on_receive.
-  # on_unknown_peer / on_broadcast restano come rete di sicurezza.
+  # Tutti e tre i percorsi (peer noto, broadcast, peer sconosciuto) passano da rx_handler, che
+  # scarta i pacchetti il cui MAC mittente non e' tra quelli autorizzati (vedi camper_main.yaml).
+  # NB: con auto_add_peer un mittente sconosciuto viene aggiunto come peer e il suo pacchetto
+  # arriva comunque a on_receive/on_broadcast: per questo il filtro sta nello script e non nei trigger.
   on_receive:
       then:
         - script.execute:
             id: rx_handler
             payload: !lambda 'return std::vector<uint8_t>(data, data + size);'
+            mac: !lambda 'return format_mac_address_pretty(info.src_addr);'
   on_unknown_peer:
     - then:
         - logger.log:
@@ -24,6 +27,7 @@ espnow:
         - script.execute:
             id: rx_handler
             payload: !lambda 'return std::vector<uint8_t>(data, data + size);'
+            mac: !lambda 'return format_mac_address_pretty(info.src_addr);'
   on_broadcast:
     - then:
         - logger.log:
@@ -33,9 +37,10 @@ espnow:
         - script.execute:
             id: rx_handler
             payload: !lambda 'return std::vector<uint8_t>(data, data + size);'
+            mac: !lambda 'return format_mac_address_pretty(info.src_addr);'
 
 script:
-  # Dispatcher ESP-NOW: pacchetto = [ID][payload]. Smista ai moduli dispositivo.
+  # Dispatcher ESP-NOW: pacchetto = [ID][payload]. Prima filtra il mittente, poi smista ai moduli.
   #   ID 0, 1-18, 30  -> solar (Renogy DCC)      ID 19-20 -> temperature (DHT22)
   #   ID 21-24        -> Shunt (INA226)          ID 40-42 -> battery (BMS JBD)
   #   ID 60           -> vevor (riscaldatore)
@@ -44,8 +49,26 @@ script:
     max_runs: 40
     parameters:
       payload: std::vector<uint8_t>
+      mac: std::string
     then:
       - lambda: |-
+          // Filtro mittente: solo i MAC autorizzati (confronto senza distinzione maiuscole/minuscole)
+          static const char *noti[] = {"${bms_mac}", "${renogy_mac}", "${vevor_mac}", "${espnow_extra_mac}"};
+          bool noto = false;
+          for (const char *m : noti) {
+            std::string a(m);
+            if (a.empty()) continue;
+            for (auto &c : a) c = toupper((unsigned char) c);
+            if (a == mac) { noto = true; break; }
+          }
+          if (!noto) {
+            static uint32_t ultimo_log = 0;   // al massimo un avviso ogni 10 s
+            if (millis() - ultimo_log > 10000) {
+              ultimo_log = millis();
+              ESP_LOGW("espnow_rx", "Pacchetto scartato: MAC non autorizzato %s", mac.c_str());
+            }
+            return;
+          }
           // Pacchetto: [ID][payload]
           const uint8_t *data = payload.data();
           size_t size = payload.size();

@@ -13,7 +13,7 @@ substitutions:
   bms_mac: "00:00:00:00:00:00" #MAC dell'ESP32 BMS (jbd-bms-ble)
   shelly1_host: 192.168.1.102 #IP del primo shelly-plus-uni (sostituibile con indirizzo IP)
   shelly2_host: 192.168.1.103 #IP del secondo shelly-plus-uni (sostituibile con indirizzo IP)
-
+  espnow_timeout_s: "120" #secondi prima di mostrare timeout della connessione, solo Vevor ha 15secondi
   # --- Layout della navigazione (vedi interface/navbar.yaml) ---------------
   # nav_layout: "auto" = scelto dalla risoluzione reale del display
   #             "square" = forza navbar in basso (display ~1:1)
@@ -24,7 +24,7 @@ substitutions:
 
 esphome:
   name: ${netname}
-  friendly_name: ESP32-LCD4-V4
+  friendly_name: Camper Control Panel
   comment: Display Waveshare ESP32-S3 LCD Touch 4 V4
   project:
     version: "2026-12-20"

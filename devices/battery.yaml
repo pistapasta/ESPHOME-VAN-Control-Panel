@@ -1,5 +1,5 @@
 # Batteria / BMS JBD (dati e comandi via ESP-NOW): globali dello storico, sensori,
-# comandi, decodifica, grafico 12 h, pagine LVGL "Batteria" e "Stato BMS".
+# stato del collegamento, comandi, decodifica, grafico 12 h, pagine LVGL "Batteria" e "Stato BMS".
 globals:
   # Slot 0..22 = mezz'ore completate (0 = la piu' vecchia, 22 = l'ultima); lo slot 23 del grafico
   # e' la mezz'ora in corso, calcolata in RAM da hr_sum_*/hr_n. Salvati in flash solo quando
@@ -36,6 +36,10 @@ globals:
   - id: last_bms_ms
     type: uint32_t
     initial_value: '0'
+  # Collegamento: millis() dell'ultimo pacchetto BMS di qualunque tipo (ID 40-42), 0 = mai
+  - id: bms_rx_ms
+    type: uint32_t
+    initial_value: '0'
 
 esphome:
   on_boot:
@@ -55,61 +59,75 @@ sensor:
     device_class: voltage
     unit_of_measurement: "V"
     accuracy_decimals: 2
+    state_class: measurement
   - platform: template
     name: bms_current
     id: bms_a
     device_class: current
     unit_of_measurement: "A"
     accuracy_decimals: 2
+    state_class: measurement
   - platform: template
     name: bms_state_of_charge
     id: bms_soc
     device_class: "battery"
     unit_of_measurement: "%"
     accuracy_decimals: 0
+    state_class: measurement
   - platform: template
     name: bms_Temperature
     id: bms_t
     icon: "mdi:temperature-celsius"
+    device_class: temperature
     unit_of_measurement: "°C"
     accuracy_decimals: 1
+    state_class: measurement
   - platform: template
     name: bms_capacity
     id: bms_ah
     unit_of_measurement: "Ah"
     accuracy_decimals: 1
+    state_class: measurement
   - platform: template
     name: bms_power
     id: bms_w
     device_class: power
     unit_of_measurement: "W"
     accuracy_decimals: 1
+    state_class: measurement
   - platform: template
     name: bms_power_charging
     id: bms_w_ch
     device_class: power
     unit_of_measurement: "W"
     accuracy_decimals: 1
+    state_class: measurement
   - platform: template
     name: bms_power_discharging
     id: bms_w_dis
     device_class: power
     unit_of_measurement: "W"
     accuracy_decimals: 1
+    state_class: measurement
   - platform: template
     name: bms_errors_bitmask
     id: bms_errors_bitmask
     accuracy_decimals: 0
+    entity_category: diagnostic
   - platform: template
     name: bms_remaining_charging_time
     id: bms_rem_chg
+    device_class: duration
     unit_of_measurement: "h"
     accuracy_decimals: 1
+    state_class: measurement
   - platform: template
     name: bms_remaining_discharging_time
     id: bms_rem_dis
+    device_class: duration
     unit_of_measurement: "h"
     accuracy_decimals: 1
+    state_class: measurement
 
 binary_sensor:
   - platform: template
@@ -132,6 +150,13 @@ binary_sensor:
   - platform: template
     name: bms_state_discharging
     id: bms_dis
+  # Collegamento ESP-NOW col nodo BMS: vero se arrivano pacchetti entro espnow_timeout_s
+  # (bms_state_online e' invece lo stato del BLE tra nodo e BMS)
+  - platform: template
+    name: bms_link
+    id: bms_link
+    device_class: connectivity
+    entity_category: diagnostic
 
 button:
   - platform: template
@@ -160,10 +185,65 @@ button:
     name: "BMS Bilanciamento"
     id: bms_balance_btn
     on_press:
-      - logger.log: "Invio comando bilanciamento BMS"
       - espnow.send:
           address: "${bms_mac}"   # MAC jbd-bms-ble
           data: [50, 2]
+
+# Interruttori idempotenti (ON/OFF veri) al posto dei toggle "ciechi": il comando ESP-NOW viene
+# inviato SOLO se lo stato reale riportato dal BMS e' diverso da quello richiesto. Lo stato arriva
+# dal pacchetto 42 (ESP-NOW non ha conferma di consegna: la UI si aggiorna al pacchetto successivo).
+# I pulsanti "BMS Charging/Discharging Toggle" restano invariati (usati da display e webapp).
+switch:
+  - platform: template
+    name: bms_switch_charging
+    id: bms_sw_chg
+    icon: "mdi:battery-arrow-up"
+    restore_mode: DISABLED
+    turn_on_action:
+      - if:
+          condition:
+            lambda: 'return id(bms_chg).has_state() && !id(bms_chg).state;'
+          then:
+            - espnow.send:
+                address: "${bms_mac}"   # MAC jbd-bms-ble
+                data: [50, 3]
+          else:
+            - logger.log: "BMS carica: ON ignorato (gia' attiva o stato non noto)"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: 'return id(bms_chg).has_state() && id(bms_chg).state;'
+          then:
+            - espnow.send:
+                address: "${bms_mac}"   # MAC jbd-bms-ble
+                data: [50, 3]
+          else:
+            - logger.log: "BMS carica: OFF ignorato (gia' spenta o stato non noto)"
+  - platform: template
+    name: bms_switch_discharging
+    id: bms_sw_dis
+    icon: "mdi:battery-arrow-down"
+    restore_mode: DISABLED
+    turn_on_action:
+      - if:
+          condition:
+            lambda: 'return id(bms_dis).has_state() && !id(bms_dis).state;'
+          then:
+            - espnow.send:
+                address: "${bms_mac}"   # MAC jbd-bms-ble
+                data: [50, 4]
+          else:
+            - logger.log: "BMS scarica: ON ignorato (gia' attiva o stato non noto)"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: 'return id(bms_dis).has_state() && id(bms_dis).state;'
+          then:
+            - espnow.send:
+                address: "${bms_mac}"   # MAC jbd-bms-ble
+                data: [50, 4]
+          else:
+            - logger.log: "BMS scarica: OFF ignorato (gia' spenta o stato non noto)"
 
 script:
   # Ridisegna le 24 coppie di barre carica/scarica, 30 min l'una (scala automatica, minimo 50 W)
@@ -234,6 +314,7 @@ script:
           const uint8_t *data = payload.data();
           size_t size = payload.size();
           uint8_t sid = data[0];
+          id(bms_rx_ms) = millis();
           if (sid == 42) {   // BMS: MOSFET carica/scarica + tempi residui
             if (size != 6) return;
             uint8_t f = data[1];
@@ -241,6 +322,8 @@ script:
             int16_t td = (int16_t)(data[4] | (data[5] << 8));
             id(bms_chg).publish_state((f & 0x01) != 0);
             id(bms_dis).publish_state((f & 0x02) != 0);
+            id(bms_sw_chg).publish_state((f & 0x01) != 0);
+            id(bms_sw_dis).publish_state((f & 0x02) != 0);
             id(bms_rem_chg).publish_state(tc == 0x7FFF ? NAN : tc / 10.0f);
             id(bms_rem_dis).publish_state(td == 0x7FFF ? NAN : td / 10.0f);
             id(bms_stato_aggiorna).execute();
@@ -303,6 +386,46 @@ script:
           }
 
 interval:
+  # Controllo del collegamento col nodo BMS. Se i pacchetti mancano da piu' di espnow_timeout_s le
+  # misure diventano "non disponibili", gli stati MOSFET/bilanciamento/riscaldamento "sconosciuti" e i
+  # due interruttori bms_switch_* tornano OFF (con il collegamento caduto non inviano comandi).
+  # Allarme ed elenco errori NON vengono toccati: un allarme attivo resta visibile.
+  - interval: 5s
+    then:
+      - lambda: |-
+          bool online = id(bms_rx_ms) != 0 && (millis() - id(bms_rx_ms)) < ${espnow_timeout_s} * 1000UL;
+          static bool primo = true;
+          static bool era_online = false;
+          if (primo || online != era_online) {
+            bool caduto = !primo && era_online && !online;
+            primo = false;
+            era_online = online;
+            id(bms_link).publish_state(online);
+            if (caduto) {
+              ESP_LOGW("bms", "Nodo BMS non raggiungibile: misure non disponibili");
+              id(bms_online).publish_state(false);
+              id(bms_chg).invalidate_state();
+              id(bms_dis).invalidate_state();
+              id(bms_heating).invalidate_state();
+              id(bms_balancing).invalidate_state();
+              id(bms_sw_chg).publish_state(false);
+              id(bms_sw_dis).publish_state(false);
+              sensor::Sensor *s[] = {
+                id(bms_v),
+                id(bms_a),
+                id(bms_soc),
+                id(bms_t),
+                id(bms_ah),
+                id(bms_w),
+                id(bms_w_ch),
+                id(bms_w_dis),
+                id(bms_rem_chg),
+                id(bms_rem_dis)
+              };
+              for (auto *x : s) x->publish_state(NAN);
+            }
+          }
+
   # Ogni 30 s conta il tempo di funzionamento; a 30 minuti la mezz'ora in corso entra nello
   # storico (slot 22). Nessun legame con orologio/NTP/internet: il contatore e' in flash,
   # quindi sopravvive ai riavvii.
@@ -323,44 +446,51 @@ interval:
           id(hr_n) = 0;
       - script.execute: ridisegna_grafico_bms
 
-  # Aggiornamento etichette/barre della pagina Batteria (ogni 10 s)
+  # Aggiornamento etichette/barre della pagina Batteria (ogni 10 s); valori non disponibili = "--"
   - interval: 10s
     then:
       - lvgl.label.update:
           id: lbl_soc_val
-          text:
-            format: "%.0f %%"
-            args: ['id(bms_soc).state']
+          text: !lambda |-
+            float v = id(bms_soc).state;
+            if (std::isnan(v)) return std::string("-- %");
+            char b[32]; snprintf(b, sizeof(b), "%.0f %%", v); return std::string(b);
       - lvgl.label.update:
           id: lbl_soc_ah
-          text:
-            format: "%.1f Ah"
-            args: ['id(bms_ah).state']
+          text: !lambda |-
+            float v = id(bms_ah).state;
+            if (std::isnan(v)) return std::string("-- Ah");
+            char b[32]; snprintf(b, sizeof(b), "%.1f Ah", v); return std::string(b);
       - lvgl.label.update:
           id: lbl_bms_v
-          text:
-            format: "%.2f V"
-            args: ['id(bms_v).state']
+          text: !lambda |-
+            float v = id(bms_v).state;
+            if (std::isnan(v)) return std::string("-- V");
+            char b[32]; snprintf(b, sizeof(b), "%.2f V", v); return std::string(b);
       - lvgl.label.update:
           id: lbl_bms_a
-          text:
-            format: "%.2f A"
-            args: ['id(bms_a).state']
+          text: !lambda |-
+            float v = id(bms_a).state;
+            if (std::isnan(v)) return std::string("-- A");
+            char b[32]; snprintf(b, sizeof(b), "%.2f A", v); return std::string(b);
       - lvgl.label.update:
           id: lbl_bms_t
-          text:
-            format: "%.1f °C"
-            args: ['id(bms_t).state']
+          text: !lambda |-
+            float v = id(bms_t).state;
+            if (std::isnan(v)) return std::string("-- °C");
+            char b[32]; snprintf(b, sizeof(b), "%.1f °C", v); return std::string(b);
       - lvgl.label.update:
           id: lbl_leg_ch
-          text:
-            format: "Carica %.0f W"
-            args: ['id(bms_w_ch).state']
+          text: !lambda |-
+            float v = id(bms_w_ch).state;
+            if (std::isnan(v)) return std::string("Carica -- W");
+            char b[32]; snprintf(b, sizeof(b), "Carica %.0f W", v); return std::string(b);
       - lvgl.label.update:
           id: lbl_leg_dis
-          text:
-            format: "Scarica %.0f W"
-            args: ['id(bms_w_dis).state']
+          text: !lambda |-
+            float v = id(bms_w_dis).state;
+            if (std::isnan(v)) return std::string("Scarica -- W");
+            char b[32]; snprintf(b, sizeof(b), "Scarica %.0f W", v); return std::string(b);
       - lvgl.label.update:
           id: lbl_bms_err
           text:
