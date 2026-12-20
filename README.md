@@ -1,4 +1,4 @@
-# ESP32_CAMPER
+# ESPHOME VAN Control Panel
 
 Pannello di controllo per camper basato su **ESPHome**, **ESP32-S3** e display touch **Waveshare ESP32-S3-Touch-LCD-4 V4.0** (480×480).
 Raccoglie i dati dei dispositivi di bordo via ESP-NOW, li mostra su un'interfaccia touch (LVGL) e li rende disponibili a **Home Assistant** e a una web app integrata.
