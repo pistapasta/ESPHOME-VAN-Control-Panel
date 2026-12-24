@@ -1,0 +1,86 @@
+# Automazioni Home Assistant per il camper (da incollare in automations.yaml o importare una a una).
+# Cambia notify.notify con il tuo servizio (es. notify.mobile_app_<telefono>).
+# Prefisso entità: camper_camper_control_panel
+- id: camper_soc_basso
+  alias: Camper - batteria sotto il 20%
+  mode: single
+  triggers:
+    - trigger: numeric_state
+      entity_id: sensor.camper_camper_control_panel_bms_state_of_charge
+      below: 20
+      for: "00:10:00"
+  actions:
+    - action: notify.notify
+      data:
+        title: Camper
+        message: "Batteria servizi al {{ states('sensor.camper_camper_control_panel_bms_state_of_charge') | round(0) }}%"
+
+- id: camper_allarme_bms
+  alias: Camper - allarme BMS
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.camper_camper_control_panel_bms_state_alarm
+      to: "on"
+  actions:
+    - action: notify.notify
+      data:
+        title: Camper - allarme BMS
+        message: "{{ states('sensor.camper_camper_control_panel_bms_state_errors') }}"
+
+- id: camper_nodo_non_raggiungibile
+  alias: Camper - nodo ESP-NOW non raggiungibile
+  description: Un nodo (Renogy, Shunt, DHT22, BMS) non invia pacchetti da piu' di 5 minuti oltre il timeout del display.
+  mode: queued
+  triggers:
+    - trigger: state
+      entity_id:
+        - binary_sensor.camper_camper_control_panel_dcc_link
+        - binary_sensor.camper_camper_control_panel_shunt_link
+        - binary_sensor.camper_camper_control_panel_dht_link
+        - binary_sensor.camper_camper_control_panel_bms_link
+      from: "on"
+      to: "off"
+      for: "00:05:00"
+  actions:
+    - action: notify.notify
+      data:
+        title: Camper
+        message: "Nodo non raggiungibile: {{ trigger.to_state.name }}"
+
+- id: camper_vevor_irraggiungibile_mentre_scalda
+  alias: Camper - Vevor non raggiungibile mentre scalda
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: sensor.camper_camper_control_panel_vevor_status
+      to: "Non raggiungibile"
+  conditions:
+    - condition: template
+      value_template: >-
+        {{ trigger.from_state is not none and
+            trigger.from_state.state in ['Warm-up', 'Self-test', 'Ignition', 'Heating'] }}
+  actions:
+    - action: notify.notify
+      data:
+        title: Camper - Vevor
+        message: "Il Vevor non risponde piu' (era in stato {{ trigger.from_state.state }}): controlla il riscaldatore."
+
+- id: camper_vevor_ble_perso
+  alias: Camper - Vevor senza Bluetooth mentre scalda
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: sensor.camper_camper_control_panel_vevor_status
+      to: "BLE non connesso"
+  conditions:
+    - condition: template
+      value_template: >-
+        {{ trigger.from_state is not none and
+            trigger.from_state.state in ['Warm-up', 'Self-test', 'Ignition', 'Heating'] }}
+  actions:
+    - action: notify.notify
+      data:
+        title: Camper - Vevor
+        message: "Il nodo ha perso il Bluetooth del riscaldatore (era in stato {{ trigger.from_state.state }})."
+
