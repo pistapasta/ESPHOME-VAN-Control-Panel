@@ -94,5 +94,5 @@ text_sensor:
 time:
   - platform: sntp
     id: sntp_time
-    timezone: Europe/Rome
+    timezone: ${time_zone}
     
