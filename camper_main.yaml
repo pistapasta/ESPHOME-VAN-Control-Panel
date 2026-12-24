@@ -11,6 +11,7 @@ substitutions:
   vevor_mac: "00:00:00:00:00:00"   # MAC dell'ESP32 Vevor (bt-vevor-ble)
   renogy_mac: "00:00:00:00:00:00" #MAC dell'ESP32 Renogy (renogy-dcc-mppt-charger)
   bms_mac: "00:00:00:00:00:00" #MAC dell'ESP32 BMS (jbd-bms-ble)
+  espnow_extra_mac: "" #MAC di un eventuale quarto nodo (es. INA226/DHT22 separati); vuoto = non usato                                                                                                    
   shelly1_host: 192.168.1.102 #IP del primo shelly-plus-uni (sostituibile con indirizzo IP)
   shelly2_host: 192.168.1.103 #IP del secondo shelly-plus-uni (sostituibile con indirizzo IP)
   espnow_timeout_s: "120" #secondi prima di mostrare timeout della connessione, solo Vevor ha 15secondi
@@ -62,30 +63,6 @@ wifi:
     password: !secret ota_password
 
 captive_portal:
-
-# ---------------------------------------------------------------
-# Globali di sistema (impostazioni display e screensaver)
-# ---------------------------------------------------------------
-globals:
-  - id: g_lum              # luminosità in step del 10% (10-100)
-    type: int
-    restore_value: yes
-    initial_value: '70'
-  - id: g_timeout_idx      # 0=15s 1=30s 2=60s 3=90s 4=120s
-    type: int
-    restore_value: yes
-    initial_value: '1'
-  - id: g_auto_off
-    type: bool
-    restore_value: yes
-    initial_value: 'true'
-  # Screensaver a display spento (backlight off): true = copertura a schermo intero attiva
-  - id: g_saver_on
-    type: bool
-    initial_value: 'false'
-  - id: g_saver_step
-    type: int
-    initial_value: '0'
 
 # ---------------------------------------------------------------
 # Moduli

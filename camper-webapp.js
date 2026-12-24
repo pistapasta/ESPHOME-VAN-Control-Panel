@@ -339,7 +339,9 @@ const ICON = {
   // Sottopagina stato BMS (come sul display)
   function bmsStato() {
     const row = (valId, isOn, col, tOn, tOff) => {
-      const v = $('#' + valId); v.textContent = isOn ? tOn : tOff;
+      const lost = !!S.bms_link && !on('bms_link');   // nodo BMS non raggiungibile
+      if (lost) isOn = false;
+      const v = $('#' + valId); v.textContent = lost ? '--' : (isOn ? tOn : tOff);
       v.style.color = isOn ? col : '';
       v.closest('.st').querySelector('.ic').style.color = isOn ? col : '';
     };

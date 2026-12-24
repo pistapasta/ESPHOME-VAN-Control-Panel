@@ -278,9 +278,10 @@ script:
     mode: restart
     then:
       - lambda: |-
-          auto riga = [](lv_obj_t *ic, lv_obj_t *val, bool on, uint32_t col, const char *t_on, const char *t_off) {
+          auto riga = [](lv_obj_t *ic, lv_obj_t *val, binary_sensor::BinarySensor *bs, uint32_t col, const char *t_on, const char *t_off) {
             if (ic == nullptr || val == nullptr) return;
-            lv_label_set_text(val, on ? t_on : t_off);
+            bool on = bs->has_state() && bs->state;
+            lv_label_set_text(val, !bs->has_state() ? "--" : (on ? t_on : t_off));
             lv_obj_set_style_text_color(val, lv_color_hex(on ? col : 0x9AA4B2), 0);
             lv_obj_set_style_text_color(ic, lv_color_hex(on ? col : 0x6B7482), 0);
           };
@@ -296,10 +297,10 @@ script:
             }
             lv_label_set_text(val, b);
           };
-          riga(id(bs_ic_bal), id(bs_val_bal), id(bms_balancing).state, 0x60A5FA, "Attivo", "Inattivo");
-          riga(id(bs_ic_heat), id(bs_val_heat), id(bms_heating).state, 0xFB923C, "Attivo", "Inattivo");
-          riga(id(bs_ic_chg), id(bs_val_chg), id(bms_chg).state, 0x4ADE80, "ON", "OFF");
-          riga(id(bs_ic_dis), id(bs_val_dis), id(bms_dis).state, 0xFBBF24, "ON", "OFF");
+          riga(id(bs_ic_bal), id(bs_val_bal), id(bms_balancing), 0x60A5FA, "Attivo", "Inattivo");
+          riga(id(bs_ic_heat), id(bs_val_heat), id(bms_heating), 0xFB923C, "Attivo", "Inattivo");
+          riga(id(bs_ic_chg), id(bs_val_chg), id(bms_chg), 0x4ADE80, "ON", "OFF");
+          riga(id(bs_ic_dis), id(bs_val_dis), id(bms_dis), 0xFBBF24, "ON", "OFF");
           tempo(id(bs_val_tchg), id(bms_rem_chg).state, true);
           tempo(id(bs_val_tdis), id(bms_rem_dis).state, false);
 
@@ -423,6 +424,7 @@ interval:
                 id(bms_rem_dis)
               };
               for (auto *x : s) x->publish_state(NAN);
+              id(bms_stato_aggiorna).execute();   // aggiorna subito la pagina Stato BMS
             }
           }
 

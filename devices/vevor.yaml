@@ -1,6 +1,8 @@
 # Riscaldatore Vevor (BLE gestito da un altro ESP32; dati/comandi via ESP-NOW).
 # Modulo aggiunto perche' il progetto originale contiene gia' la pagina "webasto":
 # globali, sensori, comandi, decodifica, aggiornamento pagina e pagina LVGL.
+substitutions:
+  vevor_timeout_s: "15"   # secondi senza pacchetti dopo i quali il Vevor e' non raggiungibile
 globals:
   # Vevor via ESP-NOW (pacchetto ID 60): millis() dell'ultimo pacchetto e ultimi valori
   - id: vv_last_ms
@@ -272,7 +274,7 @@ script:
           static lv_obj_t *chip_l[6] = {id(vv_chip_l0), id(vv_chip_l1), id(vv_chip_l2), id(vv_chip_l3), id(vv_chip_l4), id(vv_chip_l5)};
           static const uint32_t chip_col[6] = {0x60A5FA, 0xFBBF24, 0xFBBF24, 0xFB923C, 0xF87171, 0x60A5FA};
 
-          bool online = id(vv_last_ms) != 0 && (millis() - id(vv_last_ms)) < 15000;
+          bool online = id(vv_last_ms) != 0 && (millis() - id(vv_last_ms)) < ${vevor_timeout_s} * 1000UL;
           id(vv_link).publish_state(online);
           bool ble = online && (id(vv_flags) & 0x01);
           bool automode = (id(vv_flags) & 0x02) != 0;

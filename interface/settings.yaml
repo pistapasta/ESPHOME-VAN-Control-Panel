@@ -1,6 +1,30 @@
 # Impostazioni display: backlight, timeout, screensaver, diagnostica, riavvio.
 # Contiene pagina "Parametri", copertura screensaver (top_layer) e gli handler del tocco.
 # Modulo aggiunto: nel progetto originale queste funzioni erano nel file unico.
+# ---------------------------------------------------------------
+# Globali di sistema (impostazioni display e screensaver)
+# ---------------------------------------------------------------
+globals:
+  - id: g_lum              # luminosità in step del 10% (10-100)
+    type: int
+    restore_value: yes
+    initial_value: '70'
+  - id: g_timeout_idx      # 0=15s 1=30s 2=60s 3=90s 4=120s
+    type: int
+    restore_value: yes
+    initial_value: '1'
+  - id: g_auto_off
+    type: bool
+    restore_value: yes
+    initial_value: 'true'
+  # Screensaver a display spento (backlight off): true = copertura a schermo intero attiva
+  - id: g_saver_on
+    type: bool
+    initial_value: 'false'
+  - id: g_saver_step
+    type: int
+    initial_value: '0'
+
 esphome:
   on_boot:
     - priority: -100
