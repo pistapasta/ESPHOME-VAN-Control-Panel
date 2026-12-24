@@ -1,0 +1,673 @@
+title: Camper
+views:
+  - title: Home
+    path: home
+    icon: mdi:caravan
+    type: sections
+    max_columns: 3
+    badges:
+      - type: entity
+        entity: binary_sensor.camper_camper_control_panel_bms_state_alarm
+        name: Allarme BMS
+        color: red
+        visibility:
+          - condition: state
+            entity: binary_sensor.camper_camper_control_panel_bms_state_alarm
+            state: 'on'
+      - type: entity
+        entity: binary_sensor.camper_camper_control_panel_bms_link
+        name: BMS non raggiungibile
+        color: red
+        visibility:
+          - condition: state
+            entity: binary_sensor.camper_camper_control_panel_bms_link
+            state: 'off'
+      - type: entity
+        entity: binary_sensor.camper_camper_control_panel_dcc_link
+        name: Renogy non raggiungibile
+        color: red
+        visibility:
+          - condition: state
+            entity: binary_sensor.camper_camper_control_panel_dcc_link
+            state: 'off'
+      - type: entity
+        entity: binary_sensor.camper_camper_control_panel_shunt_link
+        name: Shunt non raggiungibile
+        color: red
+        visibility:
+          - condition: state
+            entity: binary_sensor.camper_camper_control_panel_shunt_link
+            state: 'off'
+      - type: entity
+        entity: binary_sensor.camper_camper_control_panel_dht_link
+        name: Sensore interno non raggiungibile
+        color: red
+        visibility:
+          - condition: state
+            entity: binary_sensor.camper_camper_control_panel_dht_link
+            state: 'off'
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Batteria
+            heading_style: title
+            icon: mdi:battery-high
+          - type: gauge
+            entity: sensor.camper_camper_control_panel_bms_state_of_charge
+            name: Carica
+            min: 0
+            max: 100
+            needle: false
+            severity:
+              green: 50
+              yellow: 20
+              red: 0
+          - type: tile
+            entity: sensor.camper_camper_control_panel_bms_voltage
+            name: Tensione
+            icon: mdi:flash
+          - type: tile
+            entity: sensor.camper_camper_control_panel_bms_current
+            name: Corrente
+            icon: mdi:current-dc
+          - type: tile
+            entity: sensor.camper_camper_control_panel_bms_power
+            name: Potenza
+            icon: mdi:lightning-bolt
+          - type: tile
+            entity: sensor.camper_camper_control_panel_bms_temperature
+            name: Temp. batteria
+            icon: mdi:thermometer
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dht_temperature
+            name: Temp. interna
+            icon: mdi:home-thermometer
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dht_humidity
+            name: Umidità
+            icon: mdi:water-percent
+      - type: grid
+        cards:
+          - type: heading
+            heading: Carica
+            heading_style: title
+            icon: mdi:solar-power
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_fv_power
+            name: Pannello solare
+            icon: mdi:solar-panel-large
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_fv_volt
+            name: Solare V
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_fv_amps
+            name: Solare A
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_bm_power
+            name: Alternatore
+            icon: mdi:engine
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_bm_volt
+            name: Alternatore V
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_bm_amps
+            name: Alternatore A
+          - type: heading
+            heading: Riscaldatore
+            heading_style: subtitle
+            icon: mdi:fire
+          - type: tile
+            entity: sensor.camper_camper_control_panel_vevor_status
+            name: Vevor
+            icon: mdi:fire
+      - type: grid
+        cards:
+          - type: heading
+            heading: Consumi
+            heading_style: title
+            icon: mdi:home-lightning-bolt
+          - type: tile
+            entity: sensor.camper_camper_control_panel_shunt_power
+            name: Consumo
+            icon: mdi:power-plug
+          - type: tile
+            entity: sensor.camper_camper_control_panel_shunt_amps
+            name: Consumo A
+          - type: tile
+            entity: sensor.camper_camper_control_panel_shunt_volt
+            name: Tensione shunt
+          - type: tile
+            entity: sensor.camper_camper_control_panel_shunt_difference
+            name: Caduta di tensione
+            icon: mdi:sine-wave
+          - type: history-graph
+            title: Ultime 6 ore
+            hours_to_show: 6
+            entities:
+              - entity: sensor.camper_camper_control_panel_dcc_fv_power
+                name: Solare
+              - entity: sensor.camper_camper_control_panel_dcc_bm_power
+                name: Alternatore
+              - entity: sensor.camper_camper_control_panel_shunt_power
+                name: Consumo
+  - title: Batteria
+    path: batteria
+    icon: mdi:battery-charging
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Stato
+            heading_style: title
+          - type: gauge
+            entity: sensor.camper_camper_control_panel_bms_state_of_charge
+            name: Carica
+            needle: false
+            severity:
+              red: 0
+              yellow: 20
+              green: 50
+          - type: tile
+            entity: sensor.camper_camper_control_panel_bms_voltage
+            name: Tensione
+          - type: tile
+            entity: sensor.camper_camper_control_panel_bms_current
+            name: Corrente
+          - type: tile
+            entity: sensor.camper_camper_control_panel_bms_power
+            name: Potenza
+          - type: tile
+            entity: sensor.camper_camper_control_panel_bms_power_charging
+            name: Potenza di carica
+            icon: mdi:battery-arrow-up
+          - type: tile
+            entity: sensor.camper_camper_control_panel_bms_power_discharging
+            name: Potenza di scarica
+            icon: mdi:battery-arrow-down
+          - type: tile
+            entity: sensor.camper_camper_control_panel_bms_temperature
+            name: Temperatura
+          - type: tile
+            entity: sensor.camper_camper_control_panel_bms_capacity
+            name: Capacità residua
+            icon: mdi:battery-heart-variant
+      - type: grid
+        cards:
+          - type: heading
+            heading: Stato BMS
+            heading_style: title
+            icon: mdi:chip
+          - type: tile
+            entity: binary_sensor.camper_camper_control_panel_bms_link
+            name: Collegamento nodo BMS
+          - type: tile
+            entity: binary_sensor.camper_camper_control_panel_bms_state_online
+            name: BMS online (Bluetooth)
+          - type: tile
+            entity: binary_sensor.camper_camper_control_panel_bms_state_alarm
+            name: Allarme
+            icon: mdi:alarm-light
+          - type: tile
+            entity: sensor.camper_camper_control_panel_bms_state_errors
+            name: Errori
+            icon: mdi:alert-circle-outline
+          - type: tile
+            entity: binary_sensor.camper_camper_control_panel_bms_state_balancing
+            name: Bilanciamento (tocca per cambiare)
+            icon: mdi:scale-balance
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.camper_camper_control_panel_bms_bilanciamento
+          - type: tile
+            entity: binary_sensor.camper_camper_control_panel_bms_state_heating
+            name: Riscaldamento
+            icon: mdi:radiator
+          - type: tile
+            entity: switch.camper_camper_control_panel_bms_switch_charging
+            name: Carica (MOSFET)
+            icon: mdi:battery-arrow-up
+            tap_action:
+              action: toggle
+              confirmation:
+                text: Cambiare lo stato della carica della batteria?
+          - type: tile
+            entity: switch.camper_camper_control_panel_bms_switch_discharging
+            name: Scarica (MOSFET)
+            icon: mdi:battery-arrow-down
+            tap_action:
+              action: toggle
+              confirmation:
+                text: >-
+                  Cambiare lo stato della scarica? Con la scarica OFF i carichi
+                  del camper si spengono.
+          - type: tile
+            entity: sensor.camper_camper_control_panel_bms_remaining_charging_time
+            name: Tempo di carica residuo
+            icon: mdi:timer-sand
+          - type: tile
+            entity: sensor.camper_camper_control_panel_bms_remaining_discharging_time
+            name: Tempo di scarica residuo
+            icon: mdi:timer-sand-complete
+          - type: button
+            entity: button.camper_camper_control_panel_bms_reset_errori
+            name: Clear alarm
+            icon: mdi:alarm-light-off
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.camper_camper_control_panel_bms_reset_errori
+              confirmation:
+                text: Azzerare gli allarmi del BMS?
+      - type: grid
+        cards:
+          - type: heading
+            heading: Ultime 24 ore
+            heading_style: title
+            icon: mdi:chart-line
+          - type: history-graph
+            title: Carica %
+            hours_to_show: 24
+            entities:
+              - entity: sensor.camper_camper_control_panel_bms_state_of_charge
+          - type: history-graph
+            title: Potenza carica / scarica
+            hours_to_show: 24
+            entities:
+              - entity: sensor.camper_camper_control_panel_bms_power_charging
+                name: Carica
+              - entity: sensor.camper_camper_control_panel_bms_power_discharging
+                name: Scarica
+          - type: heading
+            heading: Renogy lato batteria
+            heading_style: subtitle
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_bs_percent
+            name: Carica (Renogy)
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_bs_volt
+            name: Tensione (Renogy)
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_bs_amps
+            name: Corrente (Renogy)
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_bs_temp
+            name: Temperatura batteria (Renogy)
+    header:
+      card:
+        type: markdown
+        text_only: true
+        content: '# BMS'
+  - title: Vevor
+    path: vevor
+    icon: mdi:fire
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Riscaldatore
+            heading_style: title
+            icon: mdi:fire
+          - type: tile
+            entity: sensor.camper_camper_control_panel_vevor_status
+            name: Stato
+            icon: mdi:fire
+            grid_options:
+              columns: full
+          - type: tile
+            entity: switch.camper_camper_control_panel_vevor_switch_power
+            name: Accensione
+            icon: mdi:power
+            tap_action:
+              action: toggle
+              confirmation:
+                text: Accendere/spegnere il riscaldatore?
+          - type: tile
+            entity: switch.camper_camper_control_panel_vevor_switch_auto
+            name: Modo automatico
+            icon: mdi:thermostat-auto
+            tap_action:
+              action: toggle
+          - type: tile
+            entity: sensor.camper_camper_control_panel_vevor_room_temp
+            name: Temperatura ambiente
+            icon: mdi:home-thermometer
+            grid_options:
+              columns: full
+              rows: 2
+          - type: tile
+            entity: sensor.camper_camper_control_panel_vevor_target_temp
+            name: Temperatura richiesta (automatico)
+            icon: mdi:thermostat
+            grid_options:
+              columns: full
+              rows: 2
+          - type: horizontal-stack
+            cards:
+              - type: button
+                entity: button.camper_camper_control_panel_vevor_temp_down
+                name: Temp −
+                icon: mdi:minus
+                show_state: false
+                tap_action:
+                  action: perform-action
+                  perform_action: button.press
+                  target:
+                    entity_id: button.camper_camper_control_panel_vevor_temp_down
+              - type: button
+                entity: button.camper_camper_control_panel_vevor_temp_up
+                name: Temp +
+                icon: mdi:plus
+                show_state: false
+                tap_action:
+                  action: perform-action
+                  perform_action: button.press
+                  target:
+                    entity_id: button.camper_camper_control_panel_vevor_temp_up
+          - type: tile
+            entity: sensor.camper_camper_control_panel_vevor_fan_level
+            name: Livello ventola (manuale)
+            icon: mdi:fan-speed-1
+            grid_options:
+              columns: full
+              rows: 2
+          - type: horizontal-stack
+            cards:
+              - type: button
+                entity: button.camper_camper_control_panel_vevor_fan_down
+                name: Ventola −
+                icon: mdi:fan-minus
+                show_state: false
+                tap_action:
+                  action: perform-action
+                  perform_action: button.press
+                  target:
+                    entity_id: button.camper_camper_control_panel_vevor_fan_down
+              - type: button
+                entity: button.camper_camper_control_panel_vevor_fan_up
+                name: Ventola +
+                icon: mdi:fan-plus
+                show_state: false
+                tap_action:
+                  action: perform-action
+                  perform_action: button.press
+                  target:
+                    entity_id: button.camper_camper_control_panel_vevor_fan_up
+          - type: tile
+            entity: switch.camper_camper_control_panel_vevor_switch_fan
+            name: Ventola
+            icon: mdi:fan
+            tap_action:
+              action: toggle
+          - type: tile
+            entity: switch.camper_camper_control_panel_vevor_switch_altitude
+            name: Alta quota
+            icon: mdi:image-filter-hdr
+            tap_action:
+              action: toggle
+          - type: tile
+            entity: sensor.camper_camper_control_panel_vevor_shell_temp
+            name: Temperatura scocca
+            icon: mdi:fire-circle
+          - type: tile
+            entity: sensor.camper_camper_control_panel_vevor_voltage
+            name: Tensione
+            icon: mdi:flash
+      - type: grid
+        cards:
+          - type: heading
+            heading: Andamento e stato
+            heading_style: title
+            icon: mdi:chart-line
+          - type: history-graph
+            title: Andamento (12 h)
+            hours_to_show: 12
+            entities:
+              - entity: sensor.camper_camper_control_panel_vevor_room_temp
+                name: Ambiente
+              - entity: sensor.camper_camper_control_panel_vevor_shell_temp
+                name: Scocca
+              - entity: sensor.camper_camper_control_panel_vevor_target_temp
+                name: Richiesta
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: binary_sensor.camper_camper_control_panel_vevor_ble_online
+                name: BLE Vevor
+              - entity: binary_sensor.camper_camper_control_panel_vevor_link
+                name: Collegamento ESP-NOW
+    header:
+      card:
+        type: markdown
+        text_only: true
+        content: '# VEVOR'
+  - title: Relè
+    path: rele
+    icon: mdi:toggle-switch
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Luci e carichi
+            heading_style: title
+            icon: mdi:lightbulb-group
+          - type: tile
+            entity: switch.camper_camper_control_panel_rele_1
+            name: Dinette
+            icon: mdi:lightbulb
+            tap_action:
+              action: toggle
+          - type: tile
+            entity: switch.camper_camper_control_panel_rele_2
+            name: Segnapasso
+            icon: mdi:lightbulb-on
+            tap_action:
+              action: toggle
+          - type: tile
+            entity: switch.camper_camper_control_panel_rele_3
+            name: Esterna
+            icon: mdi:outdoor-lamp
+            tap_action:
+              action: toggle
+          - type: tile
+            entity: switch.camper_camper_control_panel_rele_4
+            name: Esterna 2
+            icon: mdi:outdoor-lamp
+            tap_action:
+              action: toggle
+      - type: grid
+        cards:
+          - type: heading
+            heading: Impianti
+            heading_style: title
+            icon: mdi:cog
+          - type: tile
+            entity: switch.camper_camper_control_panel_rele_5
+            name: H2O
+            icon: mdi:water-pump
+            tap_action:
+              action: toggle
+          - type: tile
+            entity: switch.camper_camper_control_panel_rele_6
+            name: Gradino
+            icon: mdi:stairs
+            tap_action:
+              action: toggle
+          - type: heading
+            heading: Stato Shelly
+            heading_style: subtitle
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: binary_sensor.camper_camper_control_panel_shelly_1_online
+                name: Shelly 1
+              - entity: binary_sensor.camper_camper_control_panel_shelly_2_online
+                name: Shelly 2
+              - entity: binary_sensor.camper_camper_control_panel_rele_1_input
+                name: Ingresso relè 1
+              - entity: binary_sensor.camper_camper_control_panel_rele_2_input
+                name: Ingresso relè 2
+              - entity: binary_sensor.camper_camper_control_panel_rele_3_input
+                name: Ingresso relè 3
+              - entity: binary_sensor.camper_camper_control_panel_rele_4_input
+                name: Ingresso relè 4
+    header:
+      card:
+        type: markdown
+        text_only: true
+        content: '# Shelly'
+  - title: Energia
+    path: energia
+    icon: mdi:chart-bar
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Oggi
+            heading_style: title
+            icon: mdi:calendar-today
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_today_power_generation_wh
+            name: Generata
+            icon: mdi:solar-power-variant
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_today_power_consumption_wh
+            name: Consumata
+            icon: mdi:home-lightning-bolt
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_today_max_charging_w
+            name: Massima potenza in carica
+            icon: mdi:arrow-collapse-up
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_today_max_discharging_w
+            name: Massimo consumo
+            icon: mdi:arrow-collapse-down
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_today_charging_ah
+            name: Carica oggi (Ah)
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_today_discharging_ah
+            name: Scarica oggi (Ah)
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_total_power_generation_kwh
+            name: Generata in totale
+            icon: mdi:counter
+      - type: grid
+        cards:
+          - type: heading
+            heading: Potenza (24 h)
+            heading_style: title
+            icon: mdi:chart-line
+          - type: history-graph
+            title: Generata e consumata
+            hours_to_show: 24
+            entities:
+              - entity: sensor.camper_camper_control_panel_dcc_fv_power
+                name: Solare
+              - entity: sensor.camper_camper_control_panel_dcc_bm_power
+                name: Alternatore
+              - entity: sensor.camper_camper_control_panel_shunt_power
+                name: Consumo
+          - type: statistics-graph
+            title: Energia solare generata (30 giorni)
+            chart_type: bar
+            period: day
+            days_to_show: 30
+            stat_types:
+              - change
+            entities:
+              - entity: sensor.camper_camper_control_panel_dcc_total_power_generation_kwh
+                name: Solare
+          - type: statistics-graph
+            title: Potenza media solare / consumo (30 giorni)
+            chart_type: line
+            period: day
+            days_to_show: 30
+            stat_types:
+              - mean
+              - max
+            entities:
+              - entity: sensor.camper_camper_control_panel_dcc_fv_power
+                name: Solare
+              - entity: sensor.camper_camper_control_panel_shunt_power
+                name: Consumo
+          - type: tile
+            entity: sensor.camper_camper_control_panel_dcc_status
+            name: Stato carica Renogy
+            icon: mdi:solar-power
+  - title: Sistema
+    path: sistema
+    icon: mdi:cog
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Display LCD
+            heading_style: title
+            icon: mdi:monitor-dashboard
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: sensor.camper_camper_control_panel_ip_address
+                name: Indirizzo IP
+              - entity: sensor.camper_camper_control_panel_motivo_ultimo_riavvio
+                name: Motivo ultimo riavvio
+              - entity: light.camper_camper_control_panel_display_backlight
+                name: Retroilluminazione
+          - type: button
+            entity: button.camper_camper_control_panel_riavvia_display
+            name: Riavvia display
+            icon: mdi:restart
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.camper_camper_control_panel_riavvia_display
+              confirmation:
+                text: Riavviare il display?
+      - type: grid
+        cards:
+          - type: heading
+            heading: Collegamento ESP-NOW (nodi)
+            heading_style: title
+            icon: mdi:access-point-network
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: binary_sensor.camper_camper_control_panel_dcc_link
+                name: Renogy DCC MPPT
+              - entity: binary_sensor.camper_camper_control_panel_shunt_link
+                name: Shunt INA226
+              - entity: binary_sensor.camper_camper_control_panel_dht_link
+                name: Sensore interno DHT22
+              - entity: binary_sensor.camper_camper_control_panel_bms_link
+                name: BMS JBD
+              - entity: binary_sensor.camper_camper_control_panel_vevor_link
+                name: Vevor
+          - type: heading
+            heading: Bluetooth dei nodi
+            heading_style: subtitle
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: binary_sensor.camper_camper_control_panel_dcc_ble_online
+                name: Renogy ↔ nodo
+              - entity: binary_sensor.camper_camper_control_panel_bms_state_online
+                name: BMS ↔ nodo
+              - entity: binary_sensor.camper_camper_control_panel_vevor_ble_online
+                name: Vevor ↔ nodo
