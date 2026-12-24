@@ -91,7 +91,7 @@ globals:
 # Moduli
 # ---------------------------------------------------------------
 packages:
-  hardware: !include hardware.yaml
+  hardware: !include display.yaml
   fonts: !include interface/fonts.yaml
   styles: !include interface/styles.yaml
   communication: !include devices/communication.yaml
