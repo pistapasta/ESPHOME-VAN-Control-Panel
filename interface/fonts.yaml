@@ -6,8 +6,8 @@
 # ---------------------------------------------------------------
 font:
   - file: "gfonts://Roboto"
-    id: roboto_16
-    size: 16
+    id: roboto_18
+    size: 18
     bpp: 4
     ignore_missing_glyphs: true
     glyphsets:
@@ -104,4 +104,4 @@ font:
     glyphs: "0123456789-.°C "
 
 lvgl:
-  default_font: roboto_16
+  default_font: roboto_18

@@ -15,6 +15,7 @@ lvgl:
       radius: 12
       pad_all: 10
       text_color: 0xE6E9EE
+      text_opa: COVER
       shadow_width: 0
     - id: stile_nav
       bg_color: 0x1A1F27

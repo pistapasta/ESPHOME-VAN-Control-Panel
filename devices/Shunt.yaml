@@ -95,7 +95,7 @@ lvgl:
                 - label:
                     align: TOP_LEFT
                     text: "${t_consumi}"
-                    text_font: roboto_16
+                    text_font: roboto_18
                     text_color: 0x9AA4B2
                 - label:
                     align: TOP_RIGHT
@@ -112,7 +112,7 @@ lvgl:
                     id: lbl_ina_sub
                     align: BOTTOM_LEFT
                     text: "-- V / -- A"
-                    text_font: roboto_16
+                    text_font: roboto_18
                     text_color: 0x9AA4B2
 
 interval:

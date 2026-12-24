@@ -588,7 +588,7 @@ lvgl:
             x: -16
             y: 18
             text: "${t_nessun_errore}"
-            text_font: roboto_16
+            text_font: roboto_18
             text_color: 0x9AA4B2
         - label:
             id: lbl_bms_err
@@ -597,7 +597,7 @@ lvgl:
             y: 18
             width: 300
             text: ""
-            text_font: roboto_16
+            text_font: roboto_18
             text_color: 0xF87171
             long_mode: DOT
             text_align: RIGHT
@@ -615,7 +615,7 @@ lvgl:
                 - label:
                     align: TOP_LEFT
                     text: "${t_stato_carica}"
-                    text_font: roboto_16
+                    text_font: roboto_18
                     text_color: 0x9AA4B2
                 - label:
                     align: TOP_RIGHT
@@ -649,7 +649,7 @@ lvgl:
                     id: lbl_soc_ah
                     align: BOTTOM_RIGHT
                     text: "-- Ah"
-                    text_font: roboto_16
+                    text_font: roboto_18
                     text_color: 0x9AA4B2
         - obj:
             x: 16
@@ -663,7 +663,7 @@ lvgl:
                     x: 0
                     y: 0
                     text: "${t_tensione}"
-                    text_font: roboto_16
+                    text_font: roboto_18
                     text_color: 0x9AA4B2
                 - label:
                     id: lbl_bms_v
@@ -676,7 +676,7 @@ lvgl:
                     x: 150
                     y: 0
                     text: "${t_corrente}"
-                    text_font: roboto_16
+                    text_font: roboto_18
                     text_color: 0x9AA4B2
                 - label:
                     id: lbl_bms_a
@@ -689,7 +689,7 @@ lvgl:
                     x: 300
                     y: 0
                     text: "${t_temperatura}"
-                    text_font: roboto_16
+                    text_font: roboto_18
                     text_color: 0x9AA4B2
                 - label:
                     id: lbl_bms_t
@@ -721,7 +721,7 @@ lvgl:
                     x: 24
                     y: 0
                     text: "${t_carica} -- W"
-                    text_font: roboto_16
+                    text_font: roboto_18
                     text_color: 0xE6E9EE
                 - obj:
                     x: 150
@@ -738,13 +738,13 @@ lvgl:
                     x: 174
                     y: 0
                     text: "${t_scarica} -- W"
-                    text_font: roboto_16
+                    text_font: roboto_18
                     text_color: 0xE6E9EE
                 - label:
                     id: lbl_chart_max
                     align: TOP_RIGHT
                     text: "max -- W"
-                    text_font: roboto_16
+                    text_font: roboto_18
                     text_color: 0x9AA4B2
                 - bar:
                     id: bc_0
@@ -1421,12 +1421,12 @@ lvgl:
                 - label:
                     align: BOTTOM_LEFT
                     text: "-12 h"
-                    text_font: roboto_16
+                    text_font: roboto_18
                     text_color: 0x9AA4B2
                 - label:
                     align: BOTTOM_RIGHT
                     text: "${t_ora}"
-                    text_font: roboto_16
+                    text_font: roboto_18
                     text_color: 0x9AA4B2
     - id: pagina_bms_stato
       bg_color: 0x0E1116
@@ -1481,7 +1481,7 @@ lvgl:
                   y: 6
                   width: 152
                   text: "${t_bilanciamento}"
-                  text_font: roboto_16
+                  text_font: roboto_18
                   text_color: 0x9AA4B2
               - label:
                   id: bs_val_bal
@@ -1513,7 +1513,7 @@ lvgl:
                   y: 0
                   width: 154
                   text: "${t_riscaldamento}"
-                  text_font: roboto_16
+                  text_font: roboto_18
                   text_color: 0x9AA4B2
               - label:
                   id: bs_val_heat
@@ -1558,7 +1558,7 @@ lvgl:
                   y: 6
                   width: 152
                   text: "${t_charging}"
-                  text_font: roboto_16
+                  text_font: roboto_18
                   text_color: 0x9AA4B2
               - label:
                   id: bs_val_chg
@@ -1603,7 +1603,7 @@ lvgl:
                   y: 6
                   width: 152
                   text: "${t_discharging}"
-                  text_font: roboto_16
+                  text_font: roboto_18
                   text_color: 0x9AA4B2
               - label:
                   id: bs_val_dis
@@ -1635,7 +1635,7 @@ lvgl:
                   y: 0
                   width: 154
                   text: "${t_tempo_carica}"
-                  text_font: roboto_16
+                  text_font: roboto_18
                   text_color: 0x9AA4B2
               - label:
                   id: bs_val_tchg
@@ -1667,7 +1667,7 @@ lvgl:
                   y: 0
                   width: 154
                   text: "${t_tempo_scarica}"
-                  text_font: roboto_16
+                  text_font: roboto_18
                   text_color: 0x9AA4B2
               - label:
                   id: bs_val_tdis

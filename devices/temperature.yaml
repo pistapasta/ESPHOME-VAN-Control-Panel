@@ -81,7 +81,7 @@ lvgl:
                 - label:
                     align: TOP_LEFT
                     text: "${t_interno}"
-                    text_font: roboto_16
+                    text_font: roboto_18
                     text_color: 0x9AA4B2
                 - label:
                     align: TOP_RIGHT
@@ -98,7 +98,7 @@ lvgl:
                     id: lbl_temp_sub
                     align: BOTTOM_LEFT
                     text: "${t_umidita} -- %"
-                    text_font: roboto_16
+                    text_font: roboto_18
                     text_color: 0x9AA4B2
 
 interval:
