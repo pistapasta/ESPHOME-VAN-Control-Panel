@@ -1,8 +1,6 @@
 # Riscaldatore Vevor (BLE gestito da un altro ESP32; dati/comandi via ESP-NOW).
 # Modulo aggiunto perche' il progetto originale contiene gia' la pagina "webasto":
 # globali, sensori, comandi, decodifica, aggiornamento pagina e pagina LVGL.
-substitutions:
-  vevor_timeout_s: "15"   # secondi senza pacchetti dopo i quali il Vevor e' non raggiungibile
 globals:
   # Vevor via ESP-NOW (pacchetto ID 60): millis() dell'ultimo pacchetto e ultimi valori
   - id: vv_last_ms
@@ -263,6 +261,17 @@ switch:
           else:
             - logger.log: "Vevor modo automatico: OFF ignorato (gia' spento, non raggiungibile o BLE assente)"
 
+esphome:
+  on_boot:
+    - priority: 700
+      then:
+        - lambda: |-
+            id(rx_decoders).push_back([](const std::vector<uint8_t> &p) -> bool {
+              if (!(p[0] == 60)) return false;
+              id(rx_vevor).execute(p);
+              return true;
+            });
+
 script:
   # Pagina Vevor: ridisegna chip di stato, numeri e pulsanti dall'ultimo pacchetto ESP-NOW.
   # Eseguito a ogni pacchetto e ogni 3 s (per accorgersi che il Vevor non risponde piu').
@@ -274,7 +283,7 @@ script:
           static lv_obj_t *chip_l[6] = {id(vv_chip_l0), id(vv_chip_l1), id(vv_chip_l2), id(vv_chip_l3), id(vv_chip_l4), id(vv_chip_l5)};
           static const uint32_t chip_col[6] = {0x60A5FA, 0xFBBF24, 0xFBBF24, 0xFB923C, 0xF87171, 0x60A5FA};
 
-          bool online = id(vv_last_ms) != 0 && (millis() - id(vv_last_ms)) < ${vevor_timeout_s} * 1000UL;
+          bool online = id(vv_last_ms) != 0 && (millis() - id(vv_last_ms)) < ${espnow_timeout_s} * 1000UL;
           id(vv_link).publish_state(online);
           bool ble = online && (id(vv_flags) & 0x01);
           bool automode = (id(vv_flags) & 0x02) != 0;
@@ -328,14 +337,14 @@ script:
           char sub[64];
           uint32_t subcol = 0x9AA4B2;
           if (!online) {
-            snprintf(sub, sizeof(sub), "Vevor non raggiungibile (ESP-NOW)");
+            snprintf(sub, sizeof(sub), "${t_vv_no_link}");
             subcol = 0xF87171;
           } else if (!ble) {
-            snprintf(sub, sizeof(sub), "BLE non connesso al riscaldatore");
+            snprintf(sub, sizeof(sub), "${t_vv_no_ble}");
             subcol = 0xFBBF24;
           } else {
-            snprintf(sub, sizeof(sub), "%s · %s", pw == 0 ? "Spento" : (pw == 1 ? "Acceso" : "Raffreddamento"),
-                     automode ? "Automatico" : "Manuale");
+            snprintf(sub, sizeof(sub), "%s · %s", pw == 0 ? "${t_spento}" : (pw == 1 ? "${t_acceso}" : "${t_raffreddamento}"),
+                     automode ? "${t_automatico}" : "${t_manuale}");
           }
           lv_label_set_text(id(lbl_vv_sub), sub);
           lv_obj_set_style_text_color(id(lbl_vv_sub), lv_color_hex(subcol), 0);
@@ -344,7 +353,7 @@ script:
           if (!ble || goal == 255) lv_label_set_text(id(lbl_vv_goal), "--");
           else if (automode) lv_label_set_text_fmt(id(lbl_vv_goal), "%d°C", goal);
           else lv_label_set_text_fmt(id(lbl_vv_goal), "%d", goal);
-          lv_label_set_text(id(lbl_vv_cap), automode ? "Temperatura richiesta" : "Livello manuale (1-6)");
+          lv_label_set_text(id(lbl_vv_cap), automode ? "${t_temp_richiesta}" : "${t_livello_manuale}");
           lv_obj_set_style_text_color(id(lbl_vv_goal), lv_color_hex(power_on ? 0xFB923C : 0xE6E9EE), 0);
 
           // Temperature rilevate e tensione
@@ -383,7 +392,7 @@ script:
           lv_obj_set_style_text_color(id(vv_ic_tm), lv_color_hex(ct), 0);
           lv_obj_set_style_text_color(id(vv_ic_fp), lv_color_hex(cf), 0);
           lv_obj_set_style_text_color(id(vv_ic_fm), lv_color_hex(cf), 0);
-          lv_label_set_text(id(lbl_vv_mode_txt), automode ? "Modo: Auto" : "Modo: Man.");
+          lv_label_set_text(id(lbl_vv_mode_txt), automode ? "${t_modo_auto}" : "${t_modo_man}");
 
   # Decodifica pacchetto Vevor (ID 60)
   - id: rx_vevor
@@ -445,10 +454,36 @@ interval:
     then:
       - script.execute: vv_aggiorna
 
+# Glifo del pulsante navbar (compilato solo se questo modulo e' incluso)
+font:
+  - id: !extend mdi_navbar
+    glyphs:
+      - "\U000F0D43"   # mdi-air-filter
+
 lvgl:
+  top_layer:
+    widgets:
+      - button:
+          id: nav_btn_webasto
+          width: ${nav_btn_w}
+          height: ${nav_btn_h}
+          styles: stile_nav
+          on_click:
+            - lvgl.page.show: pagina_webasto
+          widgets:
+            - label:
+                align: CENTER
+                text: "\U000F0D43"
+                text_font: mdi_navbar
+                text_color: 0x9AA4B2
   pages:
     - id: pagina_webasto
       bg_color: 0x0E1116
+      pad_left: ${nav_col}
+      pad_right: ${nav_col}
+      on_load:
+        - lambda: 'id(nav_sel) = id(nav_btn_webasto);'
+        - script.execute: nav_evidenzia
       widgets:
         - obj:
             id: vv_chip_0
@@ -467,7 +502,7 @@ lvgl:
               - label:
                   id: vv_chip_l0
                   align: CENTER
-                  text: "Ready"
+                  text: "${t_vv_ready}"
                   text_font: roboto_16
                   text_color: 0x6B7482
         - obj:
@@ -487,7 +522,7 @@ lvgl:
               - label:
                   id: vv_chip_l1
                   align: CENTER
-                  text: "Warm-up"
+                  text: "${t_vv_warmup}"
                   text_font: roboto_16
                   text_color: 0x6B7482
         - obj:
@@ -507,7 +542,7 @@ lvgl:
               - label:
                   id: vv_chip_l2
                   align: CENTER
-                  text: "Self-test"
+                  text: "${t_vv_selftest}"
                   text_font: roboto_16
                   text_color: 0x6B7482
         - obj:
@@ -527,7 +562,7 @@ lvgl:
               - label:
                   id: vv_chip_l3
                   align: CENTER
-                  text: "Ignition"
+                  text: "${t_vv_ignition}"
                   text_font: roboto_16
                   text_color: 0x6B7482
         - obj:
@@ -547,7 +582,7 @@ lvgl:
               - label:
                   id: vv_chip_l4
                   align: CENTER
-                  text: "Heating"
+                  text: "${t_vv_heating}"
                   text_font: roboto_16
                   text_color: 0x6B7482
         - obj:
@@ -567,7 +602,7 @@ lvgl:
               - label:
                   id: vv_chip_l5
                   align: CENTER
-                  text: "Shut down"
+                  text: "${t_vv_shutdown}"
                   text_font: roboto_16
                   text_color: 0x6B7482
         - label:
@@ -575,7 +610,7 @@ lvgl:
             x: 16
             y: 50
             width: 448
-            text: "In attesa dati Vevor..."
+            text: "${t_vv_attesa}"
             text_font: roboto_16
             text_color: 0x9AA4B2
             text_align: CENTER
@@ -601,7 +636,7 @@ lvgl:
               - label:
                   align: BOTTOM_MID
                   y: -4
-                  text: "Temp +"
+                  text: "${t_temp_piu}"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
         - button:
@@ -626,7 +661,7 @@ lvgl:
               - label:
                   align: BOTTOM_MID
                   y: -4
-                  text: "Temp -"
+                  text: "${t_temp_meno}"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
         - button:
@@ -651,7 +686,7 @@ lvgl:
               - label:
                   align: BOTTOM_MID
                   y: -4
-                  text: "Accensione"
+                  text: "${t_accensione}"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
         - button:
@@ -677,7 +712,7 @@ lvgl:
                   id: lbl_vv_mode_txt
                   align: BOTTOM_MID
                   y: -4
-                  text: "Modo: Auto"
+                  text: "${t_modo_auto}"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
         - button:
@@ -702,7 +737,7 @@ lvgl:
               - label:
                   align: BOTTOM_MID
                   y: -4
-                  text: "Vent. +"
+                  text: "${t_vent_piu}"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
         - button:
@@ -727,7 +762,7 @@ lvgl:
               - label:
                   align: BOTTOM_MID
                   y: -4
-                  text: "Vent. -"
+                  text: "${t_vent_meno}"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
         - button:
@@ -752,7 +787,7 @@ lvgl:
               - label:
                   align: BOTTOM_MID
                   y: -4
-                  text: "Fan"
+                  text: "${t_ventola}"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
         - button:
@@ -777,7 +812,7 @@ lvgl:
               - label:
                   align: BOTTOM_MID
                   y: -4
-                  text: "Altitudine"
+                  text: "${t_altitudine}"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
         - label:
@@ -785,7 +820,7 @@ lvgl:
             x: 124
             y: 74
             width: 232
-            text: "Temperatura richiesta"
+            text: "${t_temp_richiesta}"
             text_font: roboto_16
             text_color: 0x9AA4B2
             text_align: CENTER
@@ -815,7 +850,7 @@ lvgl:
         - label:
             x: 134
             y: 232
-            text: "Room"
+            text: "${t_room}"
             text_font: roboto_16
             text_color: 0x9AA4B2
         - label:
@@ -835,7 +870,7 @@ lvgl:
         - label:
             x: 252
             y: 232
-            text: "Shell"
+            text: "${t_shell}"
             text_font: roboto_16
             text_color: 0x9AA4B2
         - label:
@@ -856,7 +891,7 @@ lvgl:
             x: 124
             y: 324
             width: 232
-            text: "Velocità ventola"
+            text: "${t_vel_ventola}"
             text_font: roboto_16
             text_color: 0x9AA4B2
             text_align: CENTER

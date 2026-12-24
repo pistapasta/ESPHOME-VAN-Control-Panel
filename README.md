@@ -46,7 +46,7 @@ La pagina **Truma** è predisposta ma vuota. Il display adatta da solo la barra 
 
 ```text
 camper_main.yaml        configurazione principale e elenco dei moduli
-hardware.yaml           display, touch, I²C, backlight, CAN, RS485 (specifico della scheda)
+display.yaml           display, touch, I²C, backlight, CAN, RS485 (specifico della scheda)
 secrets.example.yaml    modello dei segreti → copiarlo in secrets.yaml
 devices/                un file per dispositivo (sensori, comandi, decodifica, grafica)
   communication.yaml    ESP-NOW, filtro mittenti, orologio
@@ -75,7 +75,9 @@ Ogni file in `devices/` contiene tutto ciò che riguarda quel dispositivo, grafi
    | `bms_mac`, `renogy_mac`, `vevor_mac` | MAC dei nodi ESP32 (a zero = nessun pacchetto accettato) |
    | `espnow_extra_mac` | solo se INA226/DHT22 sono su un nodo con MAC diverso da Renogy |
    | `shelly1_host`, `shelly2_host` | IP dei due Shelly (meglio fissi) |
-   | `espnow_timeout_s` | secondi senza pacchetti dopo i quali un nodo risulta non raggiungibile (default 120) |
+   | `espnow_timeout_s` | secondi senza pacchetti dopo i quali un nodo risulta non raggiungibile (default 60, Vevor compreso) |
+   | `language` | lingua di display e webapp: `IT` o `EN` (file in `interface/language/`) |
+   | `web_username` | utente di accesso alla webapp |
    | `netname` | nome mDNS: `http://<netname>.local` |
 3. **Compila e carica** (la prima volta via USB):
    ```bash
@@ -91,7 +93,7 @@ Ogni file in `devices/` contiene tutto ciò che riguarda quel dispositivo, grafi
 ## Collegamenti e sicurezza ESP-NOW
 
 - **Filtro mittenti**: il display scarta i pacchetti da MAC diversi da quelli configurati, così un dispositivo estraneo non può inserire dati o allarmi falsi. Il MAC si può imitare: per una protezione vera serve la cifratura ESP-NOW sui nodi.
-- **Niente dati congelati**: se un nodo tace oltre `espnow_timeout_s` (15 s per il Vevor), i suoi valori diventano "non disponibili" in Home Assistant e "--" sul display. Allarme ed errori del BMS restano visibili.
+- **Niente dati congelati**: se un nodo tace oltre `espnow_timeout_s` (60 s), i suoi valori diventano "non disponibili" in Home Assistant e "--" sul display. Allarme ed errori del BMS restano visibili.
 - Ogni nodo ha un sensore di collegamento: `DCC_Link`, `Shunt_Link`, `DHT_Link`, `bms_link`, `Vevor_Link`. Non vanno confusi con `*_ble_online`, che indicano il Bluetooth tra nodo e dispositivo.
 
 ## Home Assistant
@@ -116,7 +118,11 @@ nav_wide_ratio: "1.5"   # soglia larghezza/altezza per "wide" in modalità auto
 ui_content_w: "480"     # larghezza dell'area grafica centrale
 ```
 
-Su schermi panoramici la grafica resta larga 480 px al centro e la navbar si divide in due colonne laterali. Per un pannello 800×480 serve comunque un `hardware.yaml` dedicato (driver, pin, touch): questo repository contiene solo la scheda Waveshare V4 480×480.
+La risoluzione si dichiara in `display.yaml` (`screen_width`, `screen_height`): dimensioni di pulsanti e icone della navbar sono calcolate in compilazione. Su schermi panoramici la grafica resta larga 480 px al centro e la navbar si divide in due colonne. Commentando il package di un dispositivo spariscono anche pagina, pulsante e icona. Per un pannello diverso serve comunque un `display.yaml` dedicato (driver, pin, touch).
+
+## Lingua
+
+Un file per lingua in `interface/language/`, usato sia dal display sia dalla webapp. Per aggiungerne una, copia `IT.txt`, traduci i valori e imposta `language` in `camper_main.yaml`. Nomi delle entità e stati `Vevor_Status` non vengono tradotti (li usano dashboard e automazioni).
 
 ## Note e limitazioni conosciute
 
@@ -134,7 +140,7 @@ Su schermi panoramici la grafica resta larga 480 px al centro e la navbar si div
 ## Sicurezza
 
 - Non esporre web server o API direttamente su Internet; usa una rete Wi-Fi protetta.
-- Web server con autenticazione Digest (utente `admin`): cambia la password di esempio.
+- Web server con autenticazione Digest (utente `web_username`): cambia la password di esempio. Aggiornamento firmware da browser disattivato; resta possibile solo dal captive portal dell'access point di emergenza.
 - Non committare credenziali, chiavi API o MAC/IP che vuoi tenere privati.
 
 ## Licenza

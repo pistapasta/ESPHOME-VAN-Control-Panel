@@ -126,12 +126,12 @@ script:
       - lvgl.label.update:
           id: lbl_timeout_val
           text:
-            format: "%d s · Modifica"
+            format: "%d s · ${t_modifica}"
             args: ['[]{ static const int t[] = {15, 30, 60, 90, 120}; return t[id(g_timeout_idx)]; }()']
       - lvgl.label.update:
           id: lbl_hdr_timeout
           text:
-            format: "Spegnimento dopo %d s"
+            format: "${t_spegnimento_dopo} %d s"
             args: ['[]{ static const int t[] = {15, 30, 60, 90, 120}; return t[id(g_timeout_idx)]; }()']
 
 interval:
@@ -152,27 +152,37 @@ interval:
           id: lbl_diag
           text: !lambda |-
             uint32_t m = millis() / 60000;
-            char age[12];
-            if (id(last_bms_ms) == 0) {
-              snprintf(age, sizeof(age), "mai");
-            } else {
-              uint32_t sec = (millis() - id(last_bms_ms)) / 1000;
-              if (sec < 100) snprintf(age, sizeof(age), "%us fa", (unsigned) sec);
-              else if (sec < 6000) snprintf(age, sizeof(age), "%um fa", (unsigned) (sec / 60));
-              else snprintf(age, sizeof(age), "%uh fa", (unsigned) (sec / 3600));
-            }
             char b[256];
-            snprintf(b, sizeof(b), "Avvio: %s | attivo da %uh %02um\nWi-Fi %s | Ora %s | BMS rx %s | mezz'ora %d/30\nIP: %s\nWeb: http://${netname}.local",
+            snprintf(b, sizeof(b), "${t_avvio}: %s | ${t_attivo_da} %uh %02um\nWi-Fi %s | ${t_orario} %s%s\nIP: %s\nWeb: http://${netname}.local",
                      id(dbg_reset).state.c_str(), (unsigned) (m / 60), (unsigned) (m % 60),
                      wifi::global_wifi_component->is_connected() ? "ok" : "no",
                      id(sntp_time).now().is_valid() ? "ok" : "no",
-                     age, id(hr_elapsed) / 60,
+                     id(diag_bms) != nullptr ? id(diag_bms)().c_str() : "",
                      id(wifi_ip).state.empty() ? "--" : id(wifi_ip).state.c_str());
             return std::string(b);
+
+# Glifo del pulsante navbar (compilato solo se questo modulo e' incluso)
+font:
+  - id: !extend mdi_navbar
+    glyphs:
+      - "\U000F0493"   # mdi-cog
 
 lvgl:
   top_layer:
     widgets:
+      - button:
+          id: nav_btn_parametri
+          width: ${nav_btn_w}
+          height: ${nav_btn_h}
+          styles: stile_nav
+          on_click:
+            - lvgl.page.show: pagina_parametri
+          widgets:
+            - label:
+                align: CENTER
+                text: "\U000F0493"
+                text_font: mdi_navbar
+                text_color: 0x9AA4B2
       - obj:
           id: saver_overlay
           x: 0
@@ -192,11 +202,16 @@ lvgl:
   pages:
     - id: pagina_parametri
       bg_color: 0x0E1116
+      pad_left: ${nav_col}
+      pad_right: ${nav_col}
+      on_load:
+        - lambda: 'id(nav_sel) = id(nav_btn_parametri);'
+        - script.execute: nav_evidenzia
       widgets:
         - label:
             x: 16
             y: 14
-            text: "Parametri"
+            text: "${t_parametri}"
             text_font: roboto_20
             text_color: 0xE6E9EE
         - label:
@@ -204,7 +219,7 @@ lvgl:
             align: TOP_RIGHT
             x: -16
             y: 18
-            text: "Spegnimento dopo 30 s"
+            text: "${t_spegnimento_dopo} 30 s"
             text_font: roboto_16
             text_color: 0x9AA4B2
         - obj:
@@ -217,7 +232,7 @@ lvgl:
             widgets:
                 - label:
                     align: TOP_LEFT
-                    text: "Luminosità"
+                    text: "${t_luminosita}"
                     text_font: roboto_16
                     text_color: 0xE6E9EE
                 - label:
@@ -267,7 +282,7 @@ lvgl:
             y: 196
             width: 448
             height: 44
-            text: "Spegnimento automatico"
+            text: "${t_spegnimento_auto}"
             text_font: roboto_16
             styles: stile_riga
             state:
@@ -290,14 +305,14 @@ lvgl:
               - label:
                   align: LEFT_MID
                   x: 6
-                  text: "Timeout schermo"
+                  text: "${t_timeout_schermo}"
                   text_font: roboto_16
                   text_color: 0xE6E9EE
               - label:
                   id: lbl_timeout_val
                   align: RIGHT_MID
                   x: -6
-                  text: "30 s · Modifica"
+                  text: "30 s · ${t_modifica}"
                   text_font: roboto_16
                   text_color: 0x60A5FA
         - button:
@@ -311,7 +326,7 @@ lvgl:
             widgets:
               - label:
                   align: CENTER
-                  text: "Riavvia display (tieni premuto)"
+                  text: "${t_riavvia_lungo}"
                   text_font: roboto_16
                   text_color: 0xF87171
         - label:
@@ -319,6 +334,6 @@ lvgl:
             x: 16
             y: 312
             width: 448
-            text: "Avvio: --"
+            text: "${t_avvio}: --"
             text_font: roboto_16
             text_color: 0x9AA4B2

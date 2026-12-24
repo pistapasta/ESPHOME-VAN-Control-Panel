@@ -66,7 +66,7 @@ Percorso di ricezione (`devices/communication.yaml`):
 1. Il pacchetto arriva da `on_receive` (peer noto), `on_broadcast` o `on_unknown_peer`. Con `auto_add_peer: true` un mittente sconosciuto viene aggiunto come peer e il suo pacchetto arriva comunque ai gestori: per questo il filtro non sta nei trigger.
 2. I tre percorsi chiamano lo script `rx_handler(payload, mac)`.
 3. `rx_handler` **scarta i pacchetti il cui MAC non è tra** `bms_mac`, `renogy_mac`, `vevor_mac`, `espnow_extra_mac` (avviso nel log al massimo ogni 10 s).
-4. Il dispatcher smista per ID al decoder del modulo proprietario (`rx_solar`, `rx_temperature`, `rx_shunt`, `rx_battery`, `rx_vevor`). Un ID non gestito viene loggato come "ID sconosciuto" solo se il pacchetto è lungo 5 byte.
+4. Il dispatcher chiama i decoder che i moduli inclusi registrano al boot in `rx_decoders` (ognuno accetta solo i propri ID). Un ID non gestito viene loggato come "ID sconosciuto" solo se il pacchetto è lungo 5 byte.
 
 ### 3.2 ID ricevuti (nodi → display)
 
@@ -152,7 +152,7 @@ Gli interruttori `bms_switch_*` e `Vevor_Switch_*` inviano lo stesso comando dei
 
 ### 3.4 Stato dei collegamenti e dati non disponibili
 
-Ogni modulo registra `millis()` dell'ultimo pacchetto ricevuto e, ogni 5 s, confronta con `espnow_timeout_s` (120 s di default; **15 s per il Vevor**):
+Ogni modulo registra `millis()` dell'ultimo pacchetto ricevuto e, ogni 5 s, confronta con `espnow_timeout_s` (60 s, uguale per tutti i nodi):
 
 | Nodo | Sensore di collegamento | Globale |
 |---|---|---|
@@ -164,31 +164,13 @@ Ogni modulo registra `millis()` dell'ultimo pacchetto ricevuto e, ogni 5 s, conf
 
 Quando un nodo cade, i suoi sensori numerici passano a `NaN` ("non disponibile" in HA, "--" sul display). Per il BMS anche gli stati MOSFET/bilanciamento/riscaldamento diventano sconosciuti e gli interruttori tornano OFF; **allarme ed elenco errori non vengono toccati**. I sensori `*_ble_online` e `bms_state_online` indicano invece il Bluetooth tra nodo e dispositivo, non il collegamento ESP-NOW.
 
-## 4. Navbar e cambio layout (due modalità)
- una sola navbar nel `top_layer`, in due contenitori trasparenti e non cliccabili:
-- `nav_grp_sx`: Home, Batteria, Truma – `nav_grp_dx`: Relè, Webasto, Parametri.
+## 4. Navbar e layout
 
-Gli id pagina e le azioni (`lvgl.page.show`) sono quelli originali. I pulsanti non avevano id: ho introdotto `nav_btn_*` e `nav_ic_*` (necessari per evidenziarli).
-
-Allo `on_boot` (priorità −100) lo script `nav_applica_layout`:
-1. legge la risoluzione reale: `my_display->get_width()/get_height()`;
-2. sceglie la modalità: `nav_layout: "square"|"wide"` forza; con `"auto"` è panoramica se `larghezza/altezza > nav_wide_ratio` (default 1.5);
-3. applica il layout.
-
-| | Modalità A – quadrata (es. 480×480) | Modalità B – panoramica (es. 800×480) |
-|---|---|---|
-| Navbar | in basso, 6 pulsanti in orizzontale, **coordinate originali** (y=410, 68×60) | due colonne: sx = 3 pulsanti, dx = 3 pulsanti, larghe `(W−480)/2` (160 px a 800) |
-| Area pagine | invariata | centrale, larga 480 |
-| Come | contenitori a (0,410) e (240,410) | contenitori a x=0 e x=W−col, pulsanti 136×136 a 800×480 |
-| Pagine | `pad_left/right = 0` | `pad_left/right = col` |
-
-**Perché la grafica non viene toccata**: in LVGL le coordinate dei figli (`x`, `y`, `align`) sono relative all'area contenuto del genitore, cioè *dopo* il padding. Dando a ogni pagina un padding laterale pari alla colonna, l'area contenuto resta esattamente 480 px e **nessun widget originale cambia coordinate, dimensione o allineamento**.
-
-La pagina attiva è evidenziata da `on_load` di ogni pagina (aggiunto da `navbar.yaml` con `!extend`) che chiama `nav_evidenzia`; lo Stato BMS evidenzia "Batteria", come nell'originale.
-
-Parametri (in `camper_main.yaml`): `nav_layout`, `nav_wide_ratio`, `ui_content_w` (480).
-
-Per un display 800×480 serve un `hardware.yaml` specifico (pin, driver, touch, PSRAM) e, se la scheda è diversa, il blocco `esp32:` di `camper_main.yaml`. **Non è stato scritto**: mancano i dati hardware del pannello (non inventare pin/driver).
+- Ogni modulo dichiara il proprio pulsante nel `top_layer`, il glifo (`!extend mdi_navbar`) e l'`on_load` della pagina: commentando il package non viene compilato nulla.
+- `screen_width` / `screen_height` (in `display.yaml`) determinano in compilazione modalità, dimensioni, dimensione icone e margini delle pagine (`interface/navbar.yaml`).
+- Al boot `nav_posiziona` centra i pulsanti presenti: barra in basso (quadrato) o due colonne (panoramico).
+- Ordine dei pulsanti = ordine dei package. `settings` resta dopo tutti, così lo screensaver sta sopra.
+- Testi: `interface/language/<language>.txt`, incluso come substitutions e servito alla webapp su `/0.css`.
 
 ## 5. Timer (`interval`)
 
@@ -218,7 +200,7 @@ Per un display 800×480 serve un `hardware.yaml` specifico (pin, driver, touch, 
 
 1. **Layout panoramico non provato** su display né in simulatore: si basa sulla semantica LVGL del padding e su `lv_obj_set_pos/size`. Va verificato sul pannello 800×480.
 2. **`hardware.yaml` per 800×480 non scritto** (servono i dati della scheda).
-3. **MAC e timeout da verificare sul campo**: con i MAC a zero nessun pacchetto passa il filtro; `espnow_timeout_s = 120` è una stima dell'intervallo di trasmissione dei nodi.
+3. **MAC e timeout da verificare sul campo**: con i MAC a zero nessun pacchetto passa il filtro; `espnow_timeout_s = 60` è una stima dell'intervallo di trasmissione dei nodi.
 4. **Interruttori senza stato "sconosciuto"**: gli switch template di questa versione di ESPHome non hanno `invalidate_state()`; a nodo caduto tornano OFF.
 5. **Avviso preesistente** (non modificato): "OTA encryption does not cover the web_server OTA platform".
 6. ESP-NOW non è autenticato: il filtro MAC riduce il rischio di pacchetti falsi, ma il MAC si può imitare.

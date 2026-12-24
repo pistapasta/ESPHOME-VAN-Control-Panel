@@ -1,6 +1,9 @@
 # Batteria / BMS JBD (dati e comandi via ESP-NOW): globali dello storico, sensori,
 # stato del collegamento, comandi, decodifica, grafico 12 h, pagine LVGL "Batteria" e "Stato BMS".
 globals:
+  - id: bms_conf_cmd       # comando in attesa di conferma: 3 carica, 4 scarica
+    type: uint8_t
+    initial_value: '0'
   # Slot 0..22 = mezz'ore completate (0 = la piu' vecchia, 22 = l'ultima); lo slot 23 del grafico
   # e' la mezz'ora in corso, calcolata in RAM da hr_sum_*/hr_n. Salvati in flash solo quando
   # cambiano, cioe' una volta ogni 30 min (e allo spegnimento/OTA).
@@ -43,6 +46,29 @@ globals:
 
 esphome:
   on_boot:
+    - priority: 700
+      then:
+        - lambda: |-
+            id(rx_decoders).push_back([](const std::vector<uint8_t> &p) -> bool {
+              if (!(p[0] >= 40 && p[0] <= 42)) return false;
+              id(rx_battery).execute(p);
+              return true;
+            });
+        - lambda: |-
+            id(diag_bms) = []() -> std::string {
+              char age[24];
+              if (id(last_bms_ms) == 0) {
+                snprintf(age, sizeof(age), "${t_mai}");
+              } else {
+                uint32_t sec = (millis() - id(last_bms_ms)) / 1000;
+                if (sec < 100) snprintf(age, sizeof(age), "%us ${t_fa}", (unsigned) sec);
+                else if (sec < 6000) snprintf(age, sizeof(age), "%um ${t_fa}", (unsigned) (sec / 60));
+                else snprintf(age, sizeof(age), "%uh ${t_fa}", (unsigned) (sec / 3600));
+              }
+              char b[80];
+              snprintf(b, sizeof(b), " | BMS rx %s | ${t_mezzora} %d/30", age, (int) (id(hr_elapsed) / 60));
+              return std::string(b);
+            };
     - priority: -100
       then:
         - script.execute: ridisegna_grafico_bms
@@ -289,7 +315,7 @@ script:
             if (val == nullptr) return;
             char b[24];
             if (std::isnan(h)) snprintf(b, sizeof(b), "--");
-            else if (h <= 0.0f) snprintf(b, sizeof(b), carica ? "Completa" : "0 min");
+            else if (h <= 0.0f) snprintf(b, sizeof(b), carica ? "${t_completa}" : "0 min");
             else if (h >= 100.0f) snprintf(b, sizeof(b), ">99 h");
             else {
               int m = (int) lroundf(h * 60.0f);
@@ -297,8 +323,8 @@ script:
             }
             lv_label_set_text(val, b);
           };
-          riga(id(bs_ic_bal), id(bs_val_bal), id(bms_balancing), 0x60A5FA, "Attivo", "Inattivo");
-          riga(id(bs_ic_heat), id(bs_val_heat), id(bms_heating), 0xFB923C, "Attivo", "Inattivo");
+          riga(id(bs_ic_bal), id(bs_val_bal), id(bms_balancing), 0x60A5FA, "${t_attivo}", "${t_inattivo}");
+          riga(id(bs_ic_heat), id(bs_val_heat), id(bms_heating), 0xFB923C, "${t_attivo}", "${t_inattivo}");
           riga(id(bs_ic_chg), id(bs_val_chg), id(bms_chg), 0x4ADE80, "ON", "OFF");
           riga(id(bs_ic_dis), id(bs_val_dis), id(bms_dis), 0xFBBF24, "ON", "OFF");
           tempo(id(bs_val_tchg), id(bms_rem_chg).state, true);
@@ -367,12 +393,19 @@ script:
             id(bms_alarm).publish_state(err != 0);
 
             static const char *names[] = {
-              "Sovratensione cella", "Sottotensione cella",
-              "Sovratensione pacco", "Sottotensione pacco",
-              "Sovratemp. carica", "Sottotemp. carica",
-              "Sovratemp. scarica", "Sottotemp. scarica",
-              "Sovracorrente carica", "Sovracorrente scarica",
-              "Cortocircuito", "Errore IC frontend", "Blocco MOSFET software"
+              "${t_err_ov_cella}",
+              "${t_err_uv_cella}",
+              "${t_err_ov_pacco}",
+              "${t_err_uv_pacco}",
+              "${t_err_ot_carica}",
+              "${t_err_ut_carica}",
+              "${t_err_ot_scarica}",
+              "${t_err_ut_scarica}",
+              "${t_err_oc_carica}",
+              "${t_err_oc_scarica}",
+              "${t_err_corto}",
+              "${t_err_ic}",
+              "${t_err_mosfet}",
             };
             std::string s;
             for (int i = 0; i < 13; i++) {
@@ -381,7 +414,7 @@ script:
               s += names[i];
               }
             }
-            id(bms_errors_text).publish_state(s.empty() ? "Nessun errore" : s);
+            id(bms_errors_text).publish_state(s.empty() ? "${t_nessun_errore}" : s);
             id(bms_stato_aggiorna).execute();
             return;
           }
@@ -485,18 +518,18 @@ interval:
           id: lbl_leg_ch
           text: !lambda |-
             float v = id(bms_w_ch).state;
-            if (std::isnan(v)) return std::string("Carica -- W");
-            char b[32]; snprintf(b, sizeof(b), "Carica %.0f W", v); return std::string(b);
+            if (std::isnan(v)) return std::string("${t_carica} -- W");
+            char b[32]; snprintf(b, sizeof(b), "${t_carica} %.0f W", v); return std::string(b);
       - lvgl.label.update:
           id: lbl_leg_dis
           text: !lambda |-
             float v = id(bms_w_dis).state;
-            if (std::isnan(v)) return std::string("Scarica -- W");
-            char b[32]; snprintf(b, sizeof(b), "Scarica %.0f W", v); return std::string(b);
+            if (std::isnan(v)) return std::string("${t_scarica} -- W");
+            char b[32]; snprintf(b, sizeof(b), "${t_scarica} %.0f W", v); return std::string(b);
       - lvgl.label.update:
           id: lbl_bms_err
           text:
-            format: "Errore: %s"
+            format: "${t_errore}: %s"
             args: ['id(bms_errors_text).state.c_str()']
       - lvgl.bar.update:
           id: bar_soc
@@ -512,15 +545,41 @@ interval:
             - lvgl.widget.show: lbl_bms_ok
       - script.execute: ridisegna_grafico_bms
 
+# Glifo del pulsante navbar (compilato solo se questo modulo e' incluso)
+font:
+  - id: !extend mdi_navbar
+    glyphs:
+      - "\U000F010C"   # mdi-car-battery
+
 lvgl:
+  top_layer:
+    widgets:
+      - button:
+          id: nav_btn_bms
+          width: ${nav_btn_w}
+          height: ${nav_btn_h}
+          styles: stile_nav
+          on_click:
+            - lvgl.page.show: pagina_bms
+          widgets:
+            - label:
+                align: CENTER
+                text: "\U000F010C"
+                text_font: mdi_navbar
+                text_color: 0x9AA4B2
   pages:
     - id: pagina_bms
       bg_color: 0x0E1116
+      pad_left: ${nav_col}
+      pad_right: ${nav_col}
+      on_load:
+        - lambda: 'id(nav_sel) = id(nav_btn_bms);'
+        - script.execute: nav_evidenzia
       widgets:
         - label:
             x: 16
             y: 14
-            text: "Batteria"
+            text: "${t_batteria}"
             text_font: roboto_20
             text_color: 0xE6E9EE
         - label:
@@ -528,7 +587,7 @@ lvgl:
             align: TOP_RIGHT
             x: -16
             y: 18
-            text: "Nessun errore"
+            text: "${t_nessun_errore}"
             text_font: roboto_16
             text_color: 0x9AA4B2
         - label:
@@ -555,7 +614,7 @@ lvgl:
             widgets:
                 - label:
                     align: TOP_LEFT
-                    text: "Stato di carica"
+                    text: "${t_stato_carica}"
                     text_font: roboto_16
                     text_color: 0x9AA4B2
                 - label:
@@ -603,7 +662,7 @@ lvgl:
                 - label:
                     x: 0
                     y: 0
-                    text: "Tensione"
+                    text: "${t_tensione}"
                     text_font: roboto_16
                     text_color: 0x9AA4B2
                 - label:
@@ -616,7 +675,7 @@ lvgl:
                 - label:
                     x: 150
                     y: 0
-                    text: "Corrente"
+                    text: "${t_corrente}"
                     text_font: roboto_16
                     text_color: 0x9AA4B2
                 - label:
@@ -629,7 +688,7 @@ lvgl:
                 - label:
                     x: 300
                     y: 0
-                    text: "Temperatura"
+                    text: "${t_temperatura}"
                     text_font: roboto_16
                     text_color: 0x9AA4B2
                 - label:
@@ -661,7 +720,7 @@ lvgl:
                     id: lbl_leg_ch
                     x: 24
                     y: 0
-                    text: "Carica -- W"
+                    text: "${t_carica} -- W"
                     text_font: roboto_16
                     text_color: 0xE6E9EE
                 - obj:
@@ -678,7 +737,7 @@ lvgl:
                     id: lbl_leg_dis
                     x: 174
                     y: 0
-                    text: "Scarica -- W"
+                    text: "${t_scarica} -- W"
                     text_font: roboto_16
                     text_color: 0xE6E9EE
                 - label:
@@ -1366,11 +1425,17 @@ lvgl:
                     text_color: 0x9AA4B2
                 - label:
                     align: BOTTOM_RIGHT
-                    text: "ora"
+                    text: "${t_ora}"
                     text_font: roboto_16
                     text_color: 0x9AA4B2
     - id: pagina_bms_stato
       bg_color: 0x0E1116
+      pad_left: ${nav_col}
+      pad_right: ${nav_col}
+      on_load:
+        - lambda: 'id(nav_sel) = id(nav_btn_bms);'
+        - script.execute: nav_evidenzia
+        - lvgl.widget.hide: bms_conf_box
       widgets:
         - button:
             x: 16
@@ -1389,7 +1454,7 @@ lvgl:
         - label:
             x: 72
             y: 14
-            text: "Stato BMS"
+            text: "${t_stato_bms}"
             text_font: roboto_20
             text_color: 0xE6E9EE
         - button:
@@ -1415,7 +1480,7 @@ lvgl:
                   x: 58
                   y: 6
                   width: 152
-                  text: "Bilanciamento"
+                  text: "${t_bilanciamento}"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
               - label:
@@ -1447,7 +1512,7 @@ lvgl:
                   x: 48
                   y: 0
                   width: 154
-                  text: "Riscaldamento"
+                  text: "${t_riscaldamento}"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
               - label:
@@ -1465,9 +1530,20 @@ lvgl:
             height: 84
             styles: stile_nav
             on_click:
-              - espnow.send:
-                  address: "${bms_mac}"
-                  data: [50, 3]
+              - if:
+                  condition:
+                    lambda: 'return id(bms_chg).has_state() && !id(bms_chg).state;'
+                  then:
+                    # riattivazione: nessuna conferma
+                    - espnow.send:
+                        address: "${bms_mac}"
+                        data: [50, 3]
+                  else:
+                    - lambda: 'id(bms_conf_cmd) = 3;'
+                    - lvgl.label.update:
+                        id: lbl_bms_conf
+                        text: "${t_conferma_stacco_carica}"
+                    - lvgl.widget.show: bms_conf_box
             widgets:
               - label:
                   id: bs_ic_chg
@@ -1481,7 +1557,7 @@ lvgl:
                   x: 58
                   y: 6
                   width: 152
-                  text: "Charging"
+                  text: "${t_charging}"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
               - label:
@@ -1499,9 +1575,20 @@ lvgl:
             height: 84
             styles: stile_nav
             on_click:
-              - espnow.send:
-                  address: "${bms_mac}"
-                  data: [50, 4]
+              - if:
+                  condition:
+                    lambda: 'return id(bms_dis).has_state() && !id(bms_dis).state;'
+                  then:
+                    # riattivazione: nessuna conferma
+                    - espnow.send:
+                        address: "${bms_mac}"
+                        data: [50, 4]
+                  else:
+                    - lambda: 'id(bms_conf_cmd) = 4;'
+                    - lvgl.label.update:
+                        id: lbl_bms_conf
+                        text: "${t_conferma_stacco_scarica}"
+                    - lvgl.widget.show: bms_conf_box
             widgets:
               - label:
                   id: bs_ic_dis
@@ -1515,7 +1602,7 @@ lvgl:
                   x: 58
                   y: 6
                   width: 152
-                  text: "Discharging"
+                  text: "${t_discharging}"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
               - label:
@@ -1547,7 +1634,7 @@ lvgl:
                   x: 48
                   y: 0
                   width: 154
-                  text: "Remaining charging time"
+                  text: "${t_tempo_carica}"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
               - label:
@@ -1579,7 +1666,7 @@ lvgl:
                   x: 48
                   y: 0
                   width: 154
-                  text: "Remaining discharging time"
+                  text: "${t_tempo_scarica}"
                   text_font: roboto_16
                   text_color: 0x9AA4B2
               - label:
@@ -1608,6 +1695,68 @@ lvgl:
               - label:
                   align: CENTER
                   x: 28
-                  text: "Clear alarm"
+                  text: "${t_clear_alarm}"
                   text_font: roboto_20
                   text_color: 0xE6E9EE
+        # Richiesta di conferma per lo stacco carica/scarica (sopra la pagina Stato BMS)
+        - obj:
+            id: bms_conf_box
+            x: 0
+            y: 0
+            width: 480
+            height: 404
+            bg_color: 0x0E1116
+            bg_opa: COVER
+            border_width: 0
+            radius: 0
+            pad_all: 0
+            scrollable: false
+            hidden: true
+            widgets:
+              - label:
+                  id: lbl_bms_conf
+                  x: 24
+                  y: 100
+                  width: 432
+                  text: ""
+                  text_font: roboto_20
+                  text_color: 0xE6E9EE
+                  text_align: CENTER
+              - button:
+                  x: 16
+                  y: 220
+                  width: 218
+                  height: 84
+                  styles: stile_nav
+                  on_click:
+                    - lvgl.widget.hide: bms_conf_box
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "${t_annulla}"
+                        text_font: roboto_20
+                        text_color: 0xE6E9EE
+              - button:
+                  x: 246
+                  y: 220
+                  width: 218
+                  height: 84
+                  styles: stile_nav
+                  on_click:
+                    - lvgl.widget.hide: bms_conf_box
+                    # invia solo se nel frattempo non risulta gia' staccata (il comando e' un toggle)
+                    - if:
+                        condition:
+                          lambda: |-
+                            auto *bs = id(bms_conf_cmd) == 3 ? id(bms_chg) : id(bms_dis);
+                            return !bs->has_state() || bs->state;
+                        then:
+                          - espnow.send:
+                              address: "${bms_mac}"
+                              data: !lambda 'return {50, id(bms_conf_cmd)};'
+                  widgets:
+                    - label:
+                        align: CENTER
+                        text: "${t_conferma}"
+                        text_font: roboto_20
+                        text_color: 0xF87171

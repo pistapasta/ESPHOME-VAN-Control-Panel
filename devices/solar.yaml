@@ -150,6 +150,17 @@ binary_sensor:
     device_class: connectivity
     entity_category: diagnostic
 
+esphome:
+  on_boot:
+    - priority: 700
+      then:
+        - lambda: |-
+            id(rx_decoders).push_back([](const std::vector<uint8_t> &p) -> bool {
+              if (!(p[0] <= 18 || p[0] == 30)) return false;
+              id(rx_solar).execute(p);
+              return true;
+            });
+
 script:
   # Decodifica pacchetti Renogy: testo (ID 0), presenza BLE (ID 30), float ID 1-18
   - id: rx_solar
@@ -211,7 +222,7 @@ lvgl:
             widgets:
                 - label:
                     align: TOP_LEFT
-                    text: "Carica"
+                    text: "${t_carica}"
                     text_font: roboto_16
                     text_color: 0x9AA4B2
                 - label:
@@ -241,7 +252,7 @@ lvgl:
             widgets:
                 - label:
                     align: TOP_LEFT
-                    text: "Fotovoltaico"
+                    text: "${t_fotovoltaico}"
                     text_font: roboto_16
                     text_color: 0x9AA4B2
                 - label:

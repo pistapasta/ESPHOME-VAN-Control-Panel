@@ -323,15 +323,41 @@ interval:
           else:
             - lambda: 'if (id(sh2_wait) > 0) id(sh2_wait)--;'
 
+# Glifo del pulsante navbar (compilato solo se questo modulo e' incluso)
+font:
+  - id: !extend mdi_navbar
+    glyphs:
+      - "\U000F0E9F"   # mdi-electric-switch
+
 lvgl:
+  top_layer:
+    widgets:
+      - button:
+          id: nav_btn_rele
+          width: ${nav_btn_w}
+          height: ${nav_btn_h}
+          styles: stile_nav
+          on_click:
+            - lvgl.page.show: pagina_rele
+          widgets:
+            - label:
+                align: CENTER
+                text: "\U000F0E9F"
+                text_font: mdi_navbar
+                text_color: 0x9AA4B2
   pages:
     - id: pagina_rele
       bg_color: 0x0E1116
+      pad_left: ${nav_col}
+      pad_right: ${nav_col}
+      on_load:
+        - lambda: 'id(nav_sel) = id(nav_btn_rele);'
+        - script.execute: nav_evidenzia
       widgets:
         - label:
             x: 16
             y: 14
-            text: "Relè"
+            text: "${t_rele}"
             text_font: roboto_20
             text_color: 0xE6E9EE
         - button:
@@ -354,7 +380,7 @@ lvgl:
               - label:
                   align: BOTTOM_MID
                   y: -36
-                  text: "Dinette"
+                  text: "${t_rele_1}"
                   text_font: roboto_20
                   text_color: 0x9AA4B2
               - label:
@@ -385,7 +411,7 @@ lvgl:
               - label:
                   align: BOTTOM_MID
                   y: -36
-                  text: "Segnapasso"
+                  text: "${t_rele_2}"
                   text_font: roboto_20
                   text_color: 0x9AA4B2
               - label:
@@ -416,7 +442,7 @@ lvgl:
               - label:
                   align: BOTTOM_MID
                   y: -36
-                  text: "Esterna"
+                  text: "${t_rele_3}"
                   text_font: roboto_20
                   text_color: 0x9AA4B2
               - label:
@@ -447,7 +473,7 @@ lvgl:
               - label:
                   align: BOTTOM_MID
                   y: -36
-                  text: "Esterna"
+                  text: "${t_rele_4}"
                   text_font: roboto_20
                   text_color: 0x9AA4B2
               - label:
@@ -478,7 +504,7 @@ lvgl:
               - label:
                   align: BOTTOM_MID
                   y: -36
-                  text: "H2O"
+                  text: "${t_rele_5}"
                   text_font: roboto_20
                   text_color: 0x9AA4B2
         - button:
@@ -501,6 +527,6 @@ lvgl:
               - label:
                   align: BOTTOM_MID
                   y: -36
-                  text: "Gradino"
+                  text: "${t_rele_6}"
                   text_font: roboto_20
                   text_color: 0x9AA4B2

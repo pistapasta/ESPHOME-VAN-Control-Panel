@@ -36,18 +36,19 @@ font:
       - "\U000F0241"   # mdi-flash
       - "\U000F050F"   # mdi-thermometer
       - "\U000F0210"   # mdi-fan
-  # Icone della barra di navigazione (pulsanti alti 60 px)
+  # Icone della navbar: dimensione calcolata dalla risoluzione; ogni modulo aggiunge il proprio glifo
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_navbar
+    size: ${nav_icon_size}
+    bpp: 4
+    glyphs:
+      - "\U000F02DC"   # mdi-home
+  # Icone delle pagine (Vevor e Stato BMS)
   - file: "fonts/materialdesignicons-webfont.ttf"
     id: mdi_nav
     size: 40
     bpp: 4
     glyphs:
-      - "\U000F02DC"   # mdi-home
-      - "\U000F010C"   # mdi-car-battery
-      - "\U000F1A71"   # mdi-snowflake-thermometer
-      - "\U000F0E9F"   # mdi-electric-switch
-      - "\U000F0D43"   # mdi-air-filter
-      - "\U000F0493"   # mdi-cog
       # pagina Vevor
       - "\U000F0238"   # mdi-fire
       - "\U000F0210"   # mdi-fan

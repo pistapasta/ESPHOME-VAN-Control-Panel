@@ -1,6 +1,32 @@
 # Truma: predisposizione. Attualmente la pagina e' vuota (la navigazione e' in interface/navbar.yaml).
+# Glifo del pulsante navbar (compilato solo se questo modulo e' incluso)
+font:
+  - id: !extend mdi_navbar
+    glyphs:
+      - "\U000F1A71"   # mdi-snowflake-thermometer
+
 lvgl:
+  top_layer:
+    widgets:
+      - button:
+          id: nav_btn_truma
+          width: ${nav_btn_w}
+          height: ${nav_btn_h}
+          styles: stile_nav
+          on_click:
+            - lvgl.page.show: pagina_truma
+          widgets:
+            - label:
+                align: CENTER
+                text: "\U000F1A71"
+                text_font: mdi_navbar
+                text_color: 0x9AA4B2
   pages:
     - id: pagina_truma
       bg_color: 0x0E1116
+      pad_left: ${nav_col}
+      pad_right: ${nav_col}
+      on_load:
+        - lambda: 'id(nav_sel) = id(nav_btn_truma);'
+        - script.execute: nav_evidenzia
       widgets: []

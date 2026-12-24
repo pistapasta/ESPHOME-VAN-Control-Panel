@@ -2,14 +2,34 @@
 # aggiunte dai moduli dispositivo (solar, Shunt, temperature) allo stesso id pagina.
 # NB: questa e' la prima pagina dichiarata => e' la pagina mostrata all'avvio.
 lvgl:
+  top_layer:
+    widgets:
+      - button:
+          id: nav_btn_home
+          width: ${nav_btn_w}
+          height: ${nav_btn_h}
+          styles: stile_nav
+          on_click:
+            - lvgl.page.show: pagina_home
+          widgets:
+            - label:
+                align: CENTER
+                text: "\U000F02DC"
+                text_font: mdi_navbar
+                text_color: 0x9AA4B2
   pages:
     - id: pagina_home
       bg_color: 0x0E1116
+      pad_left: ${nav_col}
+      pad_right: ${nav_col}
+      on_load:
+        - lambda: 'id(nav_sel) = id(nav_btn_home);'
+        - script.execute: nav_evidenzia
       widgets:
         - label:
             x: 16
             y: 14
-            text: "Camper"
+            text: "${t_titolo}"
             text_font: roboto_20
             text_color: 0xE6E9EE
         - label:
@@ -30,4 +50,4 @@ interval:
           text: !lambda |-
             auto t = id(sntp_time).now();
             if (!t.is_valid()) return std::string("--:--");
-            return t.strftime("%d/%m/%Y  %H:%M");
+            return t.strftime("${t_formato_data}");

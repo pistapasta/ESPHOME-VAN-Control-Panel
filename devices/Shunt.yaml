@@ -44,6 +44,17 @@ binary_sensor:
     device_class: connectivity
     entity_category: diagnostic
 
+esphome:
+  on_boot:
+    - priority: 700
+      then:
+        - lambda: |-
+            id(rx_decoders).push_back([](const std::vector<uint8_t> &p) -> bool {
+              if (!(p[0] >= 21 && p[0] <= 24)) return false;
+              id(rx_shunt).execute(p);
+              return true;
+            });
+
 script:
   # Decodifica pacchetti INA226 (float ID 21-24)
   - id: rx_shunt
@@ -83,7 +94,7 @@ lvgl:
             widgets:
                 - label:
                     align: TOP_LEFT
-                    text: "Consumi"
+                    text: "${t_consumi}"
                     text_font: roboto_16
                     text_color: 0x9AA4B2
                 - label:

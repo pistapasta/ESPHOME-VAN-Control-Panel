@@ -4,7 +4,13 @@ web_server:
   # js_url vuoto = niente interfaccia standard di ESPHome (per ripristinarla togli le due righe js_*).
   js_url: ""
   js_include: camper-webapp.js
+  # Testi della webapp: lo stesso file di lingua del display, servito su /0.css e letto da camper-webapp.js
+  css_url: ""
+  css_include: interface/language/${language}.txt
+  # Aggiornamento firmware via browser disattivato (con il captive portal attivo, cioe' solo in
+  # modalita' access point di emergenza, ESPHome lo consente comunque)
+  ota: false
   auth:
     type: digest
     password: !secret web_password
-    username: admin
+    username: ${web_username}

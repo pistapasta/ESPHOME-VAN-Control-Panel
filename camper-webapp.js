@@ -47,8 +47,16 @@ const ICON = {
   HeatingCoil: "M19 17C20.21 17 22 16.2 22 14S20.21 11 19 11H17V9H19C21.2 9 22 7.21 22 6C22 3.8 20.21 3 19 3H17V2H16V3H8V2H7V3H2V5H7V7H5C3.79 7 2 7.8 2 10S3.79 13 5 13H7V15H5C3.79 15 2 15.8 2 18S3.79 21 5 21H7V22H8V21H16V22H17V21H22V19H17V17H19M19 13C19.45 13 20 13.19 20 14S19.45 15 19 15H17V13H19M16 11H8V9H16V11M19 5C19.45 5 20 5.2 20 6C20 6.45 19.81 7 19 7H17V5H19M8 5H16V7H8V5M5 11C4.55 11 4 10.81 4 10S4.55 9 5 9H7V11H5M8 13H16V15H8V13M5 19C4.55 19 4 18.81 4 18S4.55 17 5 17H7V19H5M16 19H8V17H16V19Z"
 };
 
-(() => {
+(async () => {
   'use strict';
+
+  /* ---------- Testi: file di lingua del firmware (interface/language/XX.txt, servito su /0.css) ---------- */
+  const L = {};
+  try {
+    const r = await fetch('/0.css');
+    if (r.ok) (await r.text()).replace(/^\s*t_(\w+):\s*"(.*)"\s*$/gm, (_, k, v) => { L[k] = v; });
+  } catch (e) { /* senza file restano visibili le chiavi */ }
+  const tr = (k) => L[k] || k;
 
   /* ---------- Impostazioni pagina ---------- */
   const head = document.head;
@@ -58,7 +66,7 @@ const ICON = {
   meta('apple-mobile-web-app-capable', 'yes');
   meta('mobile-web-app-capable', 'yes');
   meta('apple-mobile-web-app-status-bar-style', 'black-translucent');
-  document.title = 'Camper';
+  document.title = tr('titolo');
 
   const css = `
   :root{--bg:#0e1116;--card:#1a1f27;--line:#2a313c;--txt:#e6e9ee;--mut:#9aa4b2;--dim:#4b5563;
@@ -163,10 +171,10 @@ const ICON = {
       ok = await post(`/${domain}/${encodeURIComponent(name)}/${action}`);
       if (!ok) ok = await post(`/${domain}/${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}/${action}`);
     } catch (e) { ok = false; }
-    toast(ok ? okMsg : 'Errore: comando non inviato');
+    toast(ok ? okMsg : tr('comando_ko'));
     if (ok && navigator.vibrate) navigator.vibrate(15);
   }
-  const press = (name, msg = 'Comando inviato') => send('button', name, 'press', msg);
+  const press = (name, msg = tr('comando_ok')) => send('button', name, 'press', msg);
 
   /* ---------- Pagine ---------- */
   const card = (cls, ic, label, big, sub) =>
@@ -174,100 +182,100 @@ const ICON = {
 
   // [switch, nome, icona accesa, icona spenta, shelly (0 = nessuno)]
   const REL = [
-    ['Rele_1', 'Dinette', 'LightbulbOnOutline', 'LightbulbOff', 1],
-    ['Rele_2', 'Segnapasso', 'StringLights', 'StringLightsOff', 1],
-    ['Rele_3', 'Esterna', 'TrackLight', 'TrackLightOff', 2],
-    ['Rele_4', 'Esterna', 'PowerSocketDe', 'PowerSocketDe', 2],
-    ['Rele_5', 'H2O', 'AlarmLight', 'AlarmLight', 0],
-    ['Rele_6', 'Gradino', 'Stairs', 'Stairs', 0]];
+    ['Rele_1', tr('rele_1'), 'LightbulbOnOutline', 'LightbulbOff', 1],
+    ['Rele_2', tr('rele_2'), 'StringLights', 'StringLightsOff', 1],
+    ['Rele_3', tr('rele_3'), 'TrackLight', 'TrackLightOff', 2],
+    ['Rele_4', tr('rele_4'), 'PowerSocketDe', 'PowerSocketDe', 2],
+    ['Rele_5', tr('rele_5'), 'AlarmLight', 'AlarmLight', 0],
+    ['Rele_6', tr('rele_6'), 'Stairs', 'Stairs', 0]];
   const vbtn = (cmd, ic, label, id) => `<button class="btn" id="${id}" data-cmd="${cmd}">${icon(ic)}<span>${label}</span></button>`;
 
   const PAGES = {
     home: `
       <div class="grid">
-        <div class="card wide"><div class="row"><div class="lbl">Batteria servizi</div><div>${b('bms_state_of_charge', 0, ' %')}</div></div>
+        <div class="card wide"><div class="row"><div class="lbl">${tr('batteria_servizi')}</div><div>${b('bms_state_of_charge', 0, ' %')}</div></div>
           <div class="bar"><i data-bar="bms_state_of_charge"></i></div>
           <div class="row sub"><span>${b('bms_voltage', 2, ' V')}</span><span>${b('bms_current', 2, ' A')}</span><span>${b('bms_capacity', 1, ' Ah')}</span></div></div>
-        ${card('g', 'Engine', 'Carica', b('dcc_bm_power', 0, ' W'), `${b('dcc_bm_volt', 1, ' V')} / ${b('dcc_bm_amps', 1, ' A')}`)}
-        ${card('a', 'SolarPowerVariant', 'Fotovoltaico', b('dcc_fv_power', 0, ' W'), `${b('dcc_fv_volt', 1, ' V')} / ${b('dcc_fv_amps', 1, ' A')}`)}
-        ${card('o', 'Flash', 'Consumi', b('shunt_power', 0, ' W'), `${b('shunt_volt', 1, ' V')} / ${b('shunt_amps', 2, ' A')}`)}
-        ${card('b', 'Thermometer', 'Interno', b('dht_temperature', 1, ' °C'), `Umidità ${b('dht_humidity', 0, ' %')}`)}
-        <div class="card wide"><div class="lbl">Caricabatterie DCC</div><div style="margin-top:6px" data-t="dcc_status">--</div></div>
+        ${card('g', 'Engine', tr('carica'), b('dcc_bm_power', 0, ' W'), `${b('dcc_bm_volt', 1, ' V')} / ${b('dcc_bm_amps', 1, ' A')}`)}
+        ${card('a', 'SolarPowerVariant', tr('fotovoltaico'), b('dcc_fv_power', 0, ' W'), `${b('dcc_fv_volt', 1, ' V')} / ${b('dcc_fv_amps', 1, ' A')}`)}
+        ${card('o', 'Flash', tr('consumi'), b('shunt_power', 0, ' W'), `${b('shunt_volt', 1, ' V')} / ${b('shunt_amps', 2, ' A')}`)}
+        ${card('b', 'Thermometer', tr('interno'), b('dht_temperature', 1, ' °C'), `${tr('umidita')} ${b('dht_humidity', 0, ' %')}`)}
+        <div class="card wide"><div class="lbl">${tr('caricabatterie')}</div><div style="margin-top:6px" data-t="dcc_status">--</div></div>
       </div>`,
     bms: `
       <div class="grid">
-        <div class="card wide click" data-go="bmsstato">${icon('ChevronRight', 'chev')}<div class="row"><div class="lbl">Stato di carica</div><div class="big" style="margin:0 28px 0 0;font-size:26px">${b('bms_state_of_charge', 0, ' %')}</div></div>
+        <div class="card wide click" data-go="bmsstato">${icon('ChevronRight', 'chev')}<div class="row"><div class="lbl">${tr('stato_carica')}</div><div class="big" style="margin:0 28px 0 0;font-size:26px">${b('bms_state_of_charge', 0, ' %')}</div></div>
           <div class="bar"><i data-bar="bms_state_of_charge"></i></div>
-          <div class="sub">${b('bms_capacity', 1, ' Ah')} · tocca per i dettagli</div></div>
+          <div class="sub">${b('bms_capacity', 1, ' Ah')} · ${tr('tocca_dettagli')}</div></div>
         <div class="card wide"><div class="kv">
-          <div><span class="lbl">Tensione</span><b>${b('bms_voltage', 2, ' V')}</b></div>
-          <div><span class="lbl">Corrente</span><b>${b('bms_current', 2, ' A')}</b></div>
-          <div><span class="lbl">Temperatura</span><b>${b('bms_temperature', 1, ' °C')}</b></div></div></div>
-        <div class="card wide"><div class="row"><span class="g">Carica ${b('bms_power_charging', 0, ' W')}</span><span class="a">Scarica ${b('bms_power_discharging', 0, ' W')}</span></div>
+          <div><span class="lbl">${tr('tensione')}</span><b>${b('bms_voltage', 2, ' V')}</b></div>
+          <div><span class="lbl">${tr('corrente')}</span><b>${b('bms_current', 2, ' A')}</b></div>
+          <div><span class="lbl">${tr('temperatura')}</span><b>${b('bms_temperature', 1, ' °C')}</b></div></div></div>
+        <div class="card wide"><div class="row"><span class="g">${tr('carica')} ${b('bms_power_charging', 0, ' W')}</span><span class="a">${tr('scarica')} ${b('bms_power_discharging', 0, ' W')}</span></div>
           <svg class="spark" id="spark" viewBox="0 0 300 80" preserveAspectRatio="none"></svg>
-          <div class="row sub"><span>ultimi 30 min (da quando la pagina è aperta)</span></div></div>
+          <div class="row sub"><span>${tr('ultimi_30')}</span></div></div>
         <div class="card wide"><div id="bmsErr" class="lbl">--</div></div>
       </div>`,
     bmsstato: `
-      <button class="back" data-go="bms">${icon('ArrowLeft')}Batteria</button>
+      <button class="back" data-go="bms">${icon('ArrowLeft')}${tr('batteria')}</button>
       <div class="grid">
-        <div class="card st" style="min-height:0">${icon('ScaleBalance', 'ico')}<div><div class="n">Bilanciamento</div><div class="v" id="bsBalV">--</div></div></div>
-        <div class="card st" style="min-height:0">${icon('Radiator', 'ico')}<div><div class="n">Riscaldamento</div><div class="v" id="bsHeatV">--</div></div></div>
-        <button class="btn st" data-bms="BMS Charging Toggle">${icon('InboxArrowDownOutline', 'ico')}<div><div class="n">Charging</div><div class="v" id="bsChgV">--</div></div></button>
-        <button class="btn st" data-bms="BMS Discharging Toggle">${icon('InboxArrowUpOutline', 'ico')}<div><div class="n">Discharging</div><div class="v" id="bsDisV">--</div></div></button>
-        <div class="card st" style="min-height:0">${icon('ClockEnd', 'ico')}<div><div class="n">Remaining charging time</div><div class="v" id="bsTchg">--</div></div></div>
-        <div class="card st" style="min-height:0">${icon('ClockStart', 'ico')}<div><div class="n">Remaining discharging time</div><div class="v" id="bsTdis">--</div></div></div>
-        <button class="btn st" id="bmsClear" style="grid-column:1/-1;justify-content:center">${icon('RestartAlert', 'r')}<span style="font-size:18px;color:var(--txt)">Clear alarm</span></button>
+        <div class="card st" style="min-height:0">${icon('ScaleBalance', 'ico')}<div><div class="n">${tr('bilanciamento')}</div><div class="v" id="bsBalV">--</div></div></div>
+        <div class="card st" style="min-height:0">${icon('Radiator', 'ico')}<div><div class="n">${tr('riscaldamento')}</div><div class="v" id="bsHeatV">--</div></div></div>
+        <button class="btn st" data-bms="BMS Charging Toggle">${icon('InboxArrowDownOutline', 'ico')}<div><div class="n">${tr('charging')}</div><div class="v" id="bsChgV">--</div></div></button>
+        <button class="btn st" data-bms="BMS Discharging Toggle">${icon('InboxArrowUpOutline', 'ico')}<div><div class="n">${tr('discharging')}</div><div class="v" id="bsDisV">--</div></div></button>
+        <div class="card st" style="min-height:0">${icon('ClockEnd', 'ico')}<div><div class="n">${tr('tempo_carica')}</div><div class="v" id="bsTchg">--</div></div></div>
+        <div class="card st" style="min-height:0">${icon('ClockStart', 'ico')}<div><div class="n">${tr('tempo_scarica')}</div><div class="v" id="bsTdis">--</div></div></div>
+        <button class="btn st" id="bmsClear" style="grid-column:1/-1;justify-content:center">${icon('RestartAlert', 'r')}<span style="font-size:18px;color:var(--txt)">${tr('clear_alarm')}</span></button>
       </div>`,
     rele: `
       <div class="grid">
         ${REL.map(([n, l, , off, sh], i) => `<button class="btn lg" data-sw="${n}" data-i="${i}">${icon(off, 'main')}<span>${l}</span>${sh ? `<i class="inp">${icon('ElectricSwitch')}</i>` : ''}</button>`).join('')}
       </div>
-      <p class="sub" style="text-align:center;margin-top:14px">Tocco = ON, secondo tocco = OFF</p>`,
+      <p class="sub" style="text-align:center;margin-top:14px">${tr('tocco_rele')}</p>`,
     vevor: `
-      <div class="chips" id="vChips">${['Ready', 'Warm-up', 'Self-test', 'Ignition', 'Heating', 'Shut down'].map((n) => `<div class="chip">${n}</div>`).join('')}</div>
-      <div class="stat" id="vSub">In attesa dati Vevor...</div>
+      <div class="chips" id="vChips">${['ready', 'warmup', 'selftest', 'ignition', 'heating', 'shutdown'].map((n) => `<div class="chip">${tr('vv_' + n)}</div>`).join('')}</div>
+      <div class="stat" id="vSub">${tr('vv_attesa')}</div>
       <div class="th">
-        <div class="col">${vbtn('Vevor_Temp_Up', 'ThermometerPlus', 'Temp +', 'vTp')}${vbtn('Vevor_Temp_Down', 'ThermometerMinus', 'Temp -', 'vTm')}
-          ${vbtn('Vevor_Heat', 'Fire', 'Accensione', 'vFire')}${vbtn('Vevor_Mode', 'SwapHorizontal', 'Modo', 'vMode')}</div>
+        <div class="col">${vbtn('Vevor_Temp_Up', 'ThermometerPlus', tr('temp_piu'), 'vTp')}${vbtn('Vevor_Temp_Down', 'ThermometerMinus', tr('temp_meno'), 'vTm')}
+          ${vbtn('Vevor_Heat', 'Fire', tr('accensione'), 'vFire')}${vbtn('Vevor_Mode', 'SwapHorizontal', tr('modo'), 'vMode')}</div>
         <div class="mid">
-          <div class="cap" id="vCap">Temperatura richiesta</div>
+          <div class="cap" id="vCap">${tr('temp_richiesta')}</div>
           <div class="goal" id="vGoal">--</div>
           <div class="two">
-            <div>${icon('HomeThermometerOutline', 'b')}<span class="v" id="vRoom">--</span><span class="k">Room</span></div>
-            <div>${icon('Radiator', 'o')}<span class="v" id="vShell">--</span><span class="k">Shell</span></div></div>
+            <div>${icon('HomeThermometerOutline', 'b')}<span class="v" id="vRoom">--</span><span class="k">${tr('room')}</span></div>
+            <div>${icon('Radiator', 'o')}<span class="v" id="vShell">--</span><span class="k">${tr('shell')}</span></div></div>
           <div class="fan">${icon('Fan', 'm')}<span id="vFan">--</span></div>
-          <div class="cap">Velocità ventola</div>
+          <div class="cap">${tr('vel_ventola')}</div>
           <div class="volt">${icon('CarBattery', 'm')}<span id="vVolt">-- V</span><span id="vBle"></span></div>
         </div>
-        <div class="col">${vbtn('Vevor_Fan_Up', 'FanPlus', 'Vent. +', 'vFp')}${vbtn('Vevor_Fan_Down', 'FanMinus', 'Vent. -', 'vFm')}
-          ${vbtn('Vevor_Fan_Sw', 'Fan', 'Fan', 'vFan2')}${vbtn('Vevor_Altitude_Sw', 'ImageFilterHdr', 'Altitudine', 'vAlt')}</div>
+        <div class="col">${vbtn('Vevor_Fan_Up', 'FanPlus', tr('vent_piu'), 'vFp')}${vbtn('Vevor_Fan_Down', 'FanMinus', tr('vent_meno'), 'vFm')}
+          ${vbtn('Vevor_Fan_Sw', 'Fan', tr('ventola'), 'vFan2')}${vbtn('Vevor_Altitude_Sw', 'ImageFilterHdr', tr('altitudine'), 'vAlt')}</div>
       </div>`,
     info: `
-      <div class="card" style="min-height:0;margin-bottom:12px"><div class="lbl">Display LCD</div><table>
+      <div class="card" style="min-height:0;margin-bottom:12px"><div class="lbl">${tr('display_lcd')}</div><table>
         <tr><td>DCC Bluetooth</td><td data-onoff="dcc_ble_online">--</td></tr>
 		<tr><td>BMS Bluetooth</td><td data-onoff="bms_state_online">--</td></tr>
         <tr><td>Vevor</td><td data-onoff="vevor_link">--</td></tr>
-        <tr><td>Shelly 1 (Dinette, Segnapasso)</td><td data-onoff="shelly_1_online">--</td></tr>
-        <tr><td>Shelly 2 (Esterna)</td><td data-onoff="shelly_2_online">--</td></tr></table>
-        <button class="btn" id="lcdReboot" style="margin-top:10px;min-height:48px;font-size:14px;color:var(--red)">Riavvia display</button></div>
-      <div class="card" style="min-height:0;margin-bottom:12px"><div class="lbl">LOG RENOGY</div><table>
-        <tr><td>Generazione oggi</td><td>${b('dcc_today_power_generation_wh', 0, ' Wh')}</td></tr>
-        <tr><td>Consumo oggi</td><td>${b('dcc_today_power_consumption_wh', 0, ' Wh')}</td></tr>
-        <tr><td>Generazione totale</td><td>${b('dcc_total_power_generation_kwh', 1, ' kWh')}</td></tr>
-        <tr><td>Carica oggi</td><td>${b('dcc_today_charging_ah', 0, ' Ah')}</td></tr>
-        <tr><td>Scarica oggi</td><td>${b('dcc_today_discharging_ah', 0, ' Ah')}</td></tr>
-        <tr><td>Potenza max carica oggi</td><td>${b('dcc_today_max_charging_w', 0, ' W')}</td></tr>
-        <tr><td>Potenza max scarica oggi</td><td>${b('dcc_today_max_discharging_w', 0, ' W')}</td></tr>
-        <tr><td>Batteria servizi</td><td>${b('dcc_bs_volt', 1, ' V')} · ${b('dcc_bs_amps', 2, ' A')} · ${b('dcc_bs_percent', 0, ' %')}</td></tr>
-        <tr><td>Temp. batteria servizi</td><td>${b('dcc_bs_temp', 1, ' °C')}</td></tr>
-        <tr><td>Temp. caricabatterie</td><td>${b('dcc_temp', 1, ' °C')}</td></tr>
-        <tr><td>Shunt (differenza)</td><td>${b('shunt_difference', 2, ' mV')}</td></tr>
+        <tr><td>Shelly 1 (${tr('rele_1')}, ${tr('rele_2')})</td><td data-onoff="shelly_1_online">--</td></tr>
+        <tr><td>Shelly 2 (${tr('rele_3')})</td><td data-onoff="shelly_2_online">--</td></tr></table>
+        <button class="btn" id="lcdReboot" style="margin-top:10px;min-height:48px;font-size:14px;color:var(--red)">${tr('riavvia')}</button></div>
+      <div class="card" style="min-height:0;margin-bottom:12px"><div class="lbl">${tr('log_renogy')}</div><table>
+        <tr><td>${tr('gen_oggi')}</td><td>${b('dcc_today_power_generation_wh', 0, ' Wh')}</td></tr>
+        <tr><td>${tr('cons_oggi')}</td><td>${b('dcc_today_power_consumption_wh', 0, ' Wh')}</td></tr>
+        <tr><td>${tr('gen_totale')}</td><td>${b('dcc_total_power_generation_kwh', 1, ' kWh')}</td></tr>
+        <tr><td>${tr('carica_oggi')}</td><td>${b('dcc_today_charging_ah', 0, ' Ah')}</td></tr>
+        <tr><td>${tr('scarica_oggi')}</td><td>${b('dcc_today_discharging_ah', 0, ' Ah')}</td></tr>
+        <tr><td>${tr('max_carica')}</td><td>${b('dcc_today_max_charging_w', 0, ' W')}</td></tr>
+        <tr><td>${tr('max_scarica')}</td><td>${b('dcc_today_max_discharging_w', 0, ' W')}</td></tr>
+        <tr><td>${tr('batteria_servizi')}</td><td>${b('dcc_bs_volt', 1, ' V')} · ${b('dcc_bs_amps', 2, ' A')} · ${b('dcc_bs_percent', 0, ' %')}</td></tr>
+        <tr><td>${tr('temp_batteria')}</td><td>${b('dcc_bs_temp', 1, ' °C')}</td></tr>
+        <tr><td>${tr('temp_charger')}</td><td>${b('dcc_temp', 1, ' °C')}</td></tr>
+        <tr><td>${tr('shunt_diff')}</td><td>${b('shunt_difference', 2, ' mV')}</td></tr>
       </table></div>`
   };
-  const NAV = [['home', 'Home', 'Home'], ['bms', 'Batteria', 'CarBattery'], ['rele', 'Relè', 'PowerSocketDe'], ['vevor', 'Vevor', 'Fire'], ['info', 'Dettagli', 'InformationOutline']];
+  const NAV = [['home', 'Home', 'Home'], ['bms', tr('batteria'), 'CarBattery'], ['rele', tr('rele'), 'PowerSocketDe'], ['vevor', 'Vevor', 'Fire'], ['info', tr('dettagli'), 'InformationOutline']];
 
-  document.body.innerHTML = `<header><h1>Camper</h1><span class="pill" id="pill">connessione...</span></header>
+  document.body.innerHTML = `<header><h1>${tr('titolo')}</h1><span class="pill" id="pill">${tr('connessione')}</span></header>
     <main>${Object.keys(PAGES).map((k) => `<section data-page="${k}">${PAGES[k]}</section>`).join('')}</main>
     <nav>${NAV.map(([k, l, i]) => `<button data-nav="${k}">${icon(i)}<span>${l}</span></button>`).join('')}</nav><div id="toast"></div>`;
 
@@ -297,7 +305,7 @@ const ICON = {
     $$('[data-t]').forEach((el) => { const t = txt(el.dataset.t) || '--'; if (el.textContent !== t) el.textContent = t; });
     $$('[data-onoff]').forEach((el) => {
       const s = S[el.dataset.onoff];
-      el.textContent = !s ? '--' : (on(el.dataset.onoff) ? 'Collegato' : 'Non raggiungibile');
+      el.textContent = !s ? '--' : (on(el.dataset.onoff) ? tr('collegato') : tr('non_raggiungibile'));
       el.style.color = !s ? '' : (on(el.dataset.onoff) ? 'var(--green)' : 'var(--red)');
     });
     $$('[data-bar]').forEach((el) => { const v = num(el.dataset.bar); el.style.width = (isNaN(v) ? 0 : Math.max(0, Math.min(100, v))) + '%'; });
@@ -306,8 +314,8 @@ const ICON = {
   function pill() {
     const p = $('#pill');
     let c = 'pill', t;
-    if (!sse) { c += ' bad'; t = sseSeen ? 'display non raggiungibile' : 'connessione...'; }
-    else { c += ' ok'; t = 'live'; }
+    if (!sse) { c += ' bad'; t = sseSeen ? tr('display_perso') : tr('connessione'); }
+    else { c += ' ok'; t = tr('live'); }
     p.className = c; p.textContent = t;
   }
 
@@ -331,7 +339,7 @@ const ICON = {
   function bms() {
     const alarm = on('bms_state_alarm');
     const e = $('#bmsErr');
-    e.textContent = alarm ? 'Errore: ' + (txt('bms_state_errors') || '--') : (txt('bms_state_errors') || 'Nessun errore');
+    e.textContent = alarm ? tr('errore') + ': ' + (txt('bms_state_errors') || '--') : (txt('bms_state_errors') || tr('nessun_errore'));
     e.style.color = alarm ? 'var(--red)' : '';
     drawSpark();
   }
@@ -345,13 +353,13 @@ const ICON = {
       v.style.color = isOn ? col : '';
       v.closest('.st').querySelector('.ic').style.color = isOn ? col : '';
     };
-    row('bsBalV', on('bms_state_balancing'), 'var(--blue)', 'Attivo', 'Inattivo');
-    row('bsHeatV', on('bms_state_heating'), 'var(--orange)', 'Attivo', 'Inattivo');
+    row('bsBalV', on('bms_state_balancing'), 'var(--blue)', tr('attivo'), tr('inattivo'));
+    row('bsHeatV', on('bms_state_heating'), 'var(--orange)', tr('attivo'), tr('inattivo'));
     row('bsChgV', on('bms_state_charging'), 'var(--green)', 'ON', 'OFF');
     row('bsDisV', on('bms_state_discharging'), 'var(--amber)', 'ON', 'OFF');
     const t = (h, carica) => {
       if (isNaN(h)) return '--';
-      if (h <= 0) return carica ? 'Completa' : '0 min';
+      if (h <= 0) return carica ? tr('completa') : '0 min';
       if (h >= 100) return '>99 h';
       const m = Math.round(h * 60);
       return Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm';
@@ -373,13 +381,13 @@ const ICON = {
       c.style.borderColor = i === active ? VEVOR_COL[i] : '';
     });
     const sub = $('#vSub');
-    if (!online) { sub.textContent = 'Vevor non raggiungibile (ESP-NOW)'; sub.style.color = 'var(--red)'; }
-    else if (!ble) { sub.textContent = 'BLE non connesso al riscaldatore'; sub.style.color = 'var(--amber)'; }
-    else { sub.textContent = (pw === 0 ? 'Spento' : pw === 1 ? 'Acceso' : 'Raffreddamento') + ' · ' + (auto ? 'Automatico' : 'Manuale'); sub.style.color = ''; }
+    if (!online) { sub.textContent = tr('vv_no_link'); sub.style.color = 'var(--red)'; }
+    else if (!ble) { sub.textContent = tr('vv_no_ble'); sub.style.color = 'var(--amber)'; }
+    else { sub.textContent = (pw === 0 ? tr('spento') : pw === 1 ? tr('acceso') : tr('raffreddamento')) + ' · ' + (auto ? tr('automatico') : tr('manuale')); sub.style.color = ''; }
     const g = $('#vGoal');
     g.textContent = (!ble || isNaN(goal) || goal === 255) ? '--' : (auto ? goal + '°C' : String(goal));
     g.style.color = powerOn ? 'var(--orange)' : '';
-    $('#vCap').textContent = auto ? 'Temperatura richiesta' : 'Livello manuale (1-6)';
+    $('#vCap').textContent = auto ? tr('temp_richiesta') : tr('livello_manuale');
     const f1 = (v, d) => (!ble || isNaN(v)) ? '--' : v.toFixed(d) + '°C';
     $('#vRoom').textContent = f1(num('vevor_room_temp'), 1);
     $('#vShell').textContent = f1(num('vevor_shell_temp'), 0);
@@ -394,7 +402,7 @@ const ICON = {
     sw('vAlt', online && on('vevor_altitude'), 'var(--blue)');
     ['vTp', 'vTm'].forEach((id) => $('#' + id).classList.toggle('dim', !(ble && auto)));
     ['vFp', 'vFm'].forEach((id) => $('#' + id).classList.toggle('dim', !(ble && !auto)));
-    $('#vMode span').textContent = auto ? 'Modo: Auto' : 'Modo: Man.';
+    $('#vMode span').textContent = auto ? tr('modo_auto') : tr('modo_man');
   }
 
   /* ---------- Sparkline (in sessione) ---------- */
@@ -447,13 +455,20 @@ const ICON = {
     if (go) { show(go.dataset.go); return; }
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.cmd) {
-      if (t.dataset.cmd === 'Vevor_Heat' && !confirm('Accendere/spegnere il riscaldatore?')) return;
+      if (t.dataset.cmd === 'Vevor_Heat' && !confirm(tr('conf_vevor'))) return;
       press(t.dataset.cmd);
     } else if (t.dataset.sw) {
-      send('switch', t.dataset.sw, 'toggle', 'Relè commutato');
-    } else if (t.dataset.bms) { press(t.dataset.bms); }
-    else if (t.id === 'bmsClear') { if (confirm('Resettare gli errori del BMS?')) press('BMS Reset Errori'); }
-    else if (t.id === 'lcdReboot') { if (confirm('Riavviare il display? La pagina si ricollegherà da sola.')) press('Riavvia display', 'Riavvio in corso'); }
+      send('switch', t.dataset.sw, 'toggle', tr('rele_ok'));
+    } else if (t.dataset.bms) {
+      // stacco carica/scarica: chiede conferma (la riattivazione no)
+      const chg = t.dataset.bms === 'BMS Charging Toggle';
+      const k = chg ? 'bms_state_charging' : 'bms_state_discharging';
+      const giaStaccata = on('bms_link') && S[k] && !on(k);
+      if (!giaStaccata && !confirm(tr(chg ? 'conferma_stacco_carica' : 'conferma_stacco_scarica'))) return;
+      press(t.dataset.bms);
+    }
+    else if (t.id === 'bmsClear') { if (confirm(tr('conf_reset'))) press('BMS Reset Errori'); }
+    else if (t.id === 'lcdReboot') { if (confirm(tr('conf_riavvio'))) press('Riavvia display', tr('riavvio_corso')); }
   });
   window.addEventListener('hashchange', () => show(location.hash.slice(1)));
   setInterval(schedule, 3000);

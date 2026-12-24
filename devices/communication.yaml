@@ -1,6 +1,14 @@
 # Servizi di comunicazione condivisi: ESP-NOW (ricezione, filtro del mittente e smistamento
 # pacchetti), SNTP (data/ora) e IP Wi-Fi. La decodifica di ogni pacchetto e' nel modulo del
 # dispositivo proprietario.
+globals:
+  # Decoder registrati al boot dai moduli dispositivo (ritornano true se l'ID e' loro)
+  - id: rx_decoders
+    type: "std::vector<bool (*)(const std::vector<uint8_t> &)>"
+  # Riga diagnostica della batteria per la pagina Parametri (vuota se il modulo non c'e')
+  - id: diag_bms
+    type: "std::string (*)()"
+
 espnow:
   id: my_espnow
   auto_add_peer: true
@@ -44,6 +52,7 @@ script:
   #   ID 0, 1-18, 30  -> solar (Renogy DCC)      ID 19-20 -> temperature (DHT22)
   #   ID 21-24        -> Shunt (INA226)          ID 40-42 -> battery (BMS JBD)
   #   ID 60           -> vevor (riscaldatore)
+  # Ogni modulo registra il proprio intervallo di ID in rx_decoders (esphome: on_boot).
   - id: rx_handler
     mode: queued
     max_runs: 40
@@ -75,12 +84,10 @@ script:
           if (size < 2) return;
           ESP_LOGI("espnow_rx", "ID=%u size=%u", (unsigned) data[0], (unsigned) size);
           uint8_t sid = data[0];
-          if (sid == 0 || sid == 30 || (sid >= 1 && sid <= 18)) id(rx_solar).execute(payload);
-          else if (sid == 19 || sid == 20) id(rx_temperature).execute(payload);
-          else if (sid >= 21 && sid <= 24) id(rx_shunt).execute(payload);
-          else if (sid >= 40 && sid <= 42) id(rx_battery).execute(payload);
-          else if (sid == 60) id(rx_vevor).execute(payload);
-          else if (size == 5) ESP_LOGW("espnow_rx", "ID sconosciuto %u", sid);
+          bool gestito = false;
+          for (auto decoder : id(rx_decoders))
+            if (decoder(payload)) { gestito = true; break; }
+          if (!gestito && size == 5) ESP_LOGW("espnow_rx", "ID sconosciuto %u", sid);
 
 text_sensor:
   - platform: wifi_info

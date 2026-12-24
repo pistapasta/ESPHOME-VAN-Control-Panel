@@ -23,6 +23,11 @@
 # di camper_main.yaml). Nessun altro modulo contiene pin o parametri del pannello.
 # =====================================================================
 
+substitutions:
+  # Risoluzione del pannello (gia' ruotato): da qui si calcolano in compilazione navbar e icone
+  screen_width: "480"
+  screen_height: "480"
+
 esphome:
   on_boot:
     # Prima di display e touch (priorita' 750/600), dopo l'expander (850): spegne e riaccende
